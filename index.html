@@ -1,0 +1,2316 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Sinyal — Canlı Konum Ağı</title>
+
+<!-- Mobil / PWA (Ana Ekrana Ekle) ayarları -->
+<meta name="theme-color" content="#0B1220">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sinyal">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+
+<!-- PWA: manifest.json, sw.js ve ikon PNG'leri bu index.html ile AYNI klasörde (repo kökünde) olmalı. -->
+<link rel="manifest" href="manifest.json">
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0B1220;
+    --panel:#111A2C;
+    --panel-2:#16223A;
+    --line:#22314C;
+    --text:#E7ECF5;
+    --muted:#8B96AC;
+    --accent:#33D6C0;
+    --accent-dim:#1D6E64;
+    --warn:#F5A623;
+    --danger:#FF5D6C;
+    --radius:14px;
+  }
+  [data-theme="light"]{
+    --bg:#F0F2F6;
+    --panel:#FFFFFF;
+    --panel-2:#F5F7FA;
+    --line:#DCE1EA;
+    --text:#141A26;
+    --muted:#69728A;
+    --accent:#0E9C8A;
+    --accent-dim:#CFEFEA;
+    --warn:#B9740B;
+    --danger:#D6394A;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;margin:0;padding:0;}
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:'Inter',system-ui,sans-serif;
+    overflow:hidden;
+    overscroll-behavior:none;
+    -webkit-user-select:none;user-select:none;
+  }
+  input, textarea{-webkit-user-select:text;user-select:text;}
+  .mono{font-family:'JetBrains Mono',monospace;}
+  button{font-family:inherit;touch-action:manipulation;}
+
+  /* ---------- JOIN SCREEN ---------- */
+  #screen-join, #screen-auth{
+    position:fixed;inset:0;
+    display:flex;align-items:center;justify-content:center;
+    background:
+      radial-gradient(circle at 50% 42%, rgba(51,214,192,0.10), transparent 60%),
+      var(--bg);
+    z-index:50;
+    padding:20px;
+    overflow-y:auto;
+  }
+  .radar-wrap{
+    position:relative;width:120px;height:120px;margin:0 auto 22px;
+  }
+  .radar-ring{
+    position:absolute;inset:0;border-radius:50%;
+    border:1px solid var(--line);
+  }
+  .radar-ring.r2{inset:20px;}
+  .radar-ring.r3{inset:40px;}
+  .radar-sweep{
+    position:absolute;inset:0;border-radius:50%;
+    background:conic-gradient(from 0deg, rgba(51,214,192,0.55), transparent 35%);
+    animation:spin 3.2s linear infinite;
+  }
+  .radar-dot{
+    position:absolute;top:50%;left:50%;width:8px;height:8px;margin:-4px;
+    border-radius:50%;background:var(--accent);
+    box-shadow:0 0 0 0 rgba(51,214,192,0.6);
+    animation:blip 2.4s ease-out infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+  @keyframes blip{
+    0%{box-shadow:0 0 0 0 rgba(51,214,192,0.55);}
+    70%{box-shadow:0 0 0 22px rgba(51,214,192,0);}
+    100%{box-shadow:0 0 0 22px rgba(51,214,192,0);}
+  }
+  .join-card{
+    width:100%;max-width:380px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:32px 28px 26px;
+    text-align:center;
+  }
+  .eyebrow{
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px;letter-spacing:2.5px;color:var(--accent);
+    text-transform:uppercase;margin-bottom:6px;
+  }
+  .join-title{font-size:26px;font-weight:700;letter-spacing:0.5px;margin:0 0 4px;}
+  .join-sub{color:var(--muted);font-size:13px;margin-bottom:24px;}
+  .field{text-align:left;margin-bottom:14px;}
+  .field label{
+    display:block;font-size:11px;color:var(--muted);
+    text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;
+  }
+  .field-row{display:flex;gap:8px;}
+  input[type="text"], input[type="password"]{
+    width:100%;padding:11px 12px;border-radius:9px;
+    border:1px solid var(--line);background:var(--panel-2);
+    color:var(--text);font-size:16px;outline:none;
+    font-family:'JetBrains Mono',monospace;letter-spacing:0.5px;
+  }
+  input[type="text"]:focus, input[type="password"]:focus{border-color:var(--accent);}
+  input#name-input, input#reg-name{font-family:'Inter',sans-serif;letter-spacing:normal;}
+  .btn-ghost{
+    padding:11px 14px;border-radius:9px;border:1px solid var(--line);
+    background:var(--panel-2);color:var(--muted);cursor:pointer;font-size:13px;
+    white-space:nowrap;
+  }
+  .btn-ghost:hover{color:var(--text);border-color:var(--accent);}
+  .btn-primary{
+    width:100%;padding:13px;border-radius:9px;border:none;margin-top:6px;
+    background:var(--accent);color:#062622;font-weight:700;font-size:14.5px;
+    cursor:pointer;letter-spacing:0.3px;
+  }
+  .btn-primary:hover{filter:brightness(1.08);}
+  .btn-primary:disabled{opacity:0.5;cursor:not-allowed;}
+  .join-error{color:var(--danger);font-size:12.5px;margin-top:10px;min-height:16px;}
+  .join-hint{color:var(--muted);font-size:11.5px;margin-top:16px;line-height:1.5;}
+
+  /* ---------- APP SCREEN ---------- */
+  #screen-app{position:fixed;inset:0;display:none;}
+  #screen-app.active{display:flex;flex-direction:column;}
+
+  #topbar{
+    height:56px;flex:0 0 auto;
+    display:flex;align-items:center;gap:14px;
+    padding:0 14px;padding-top:env(safe-area-inset-top);
+    height:calc(56px + env(safe-area-inset-top));
+    background:var(--panel);
+    border-bottom:1px solid var(--line);
+    z-index:1000;
+    position:relative;
+  }
+  #topbar .brand{font-weight:700;font-size:14.5px;letter-spacing:0.4px;display:flex;align-items:center;gap:8px;}
+  .brand-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);
+    box-shadow:0 0 0 0 rgba(51,214,192,0.6);animation:blip 2.4s ease-out infinite;}
+  #group-chip{
+    font-family:'JetBrains Mono',monospace;font-size:12px;
+    background:var(--panel-2);border:1px solid var(--line);
+    padding:6px 10px;border-radius:7px;color:var(--muted);cursor:pointer;
+  }
+  #group-chip:hover{color:var(--accent);border-color:var(--accent);}
+  .topbar-spacer{flex:1;}
+  .icon-btn{
+    width:36px;height:36px;border-radius:9px;border:1px solid var(--line);
+    background:var(--panel-2);color:var(--text);cursor:pointer;
+    display:flex;align-items:center;justify-content:center;font-size:16px;
+  }
+  .icon-btn:hover{border-color:var(--accent);}
+
+  #body-wrap{flex:1;display:flex;min-height:0;position:relative;}
+
+  #sidebar{
+    width:280px;flex:0 0 auto;background:var(--panel);
+    border-right:1px solid var(--line);
+    display:flex;flex-direction:column;z-index:15;
+  }
+  #share-toggle-wrap{
+    padding:14px 16px;border-bottom:1px solid var(--line);
+  }
+  .toggle-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;}
+  .toggle-row span{font-size:13px;font-weight:600;}
+  .switch{position:relative;width:40px;height:22px;flex:0 0 auto;}
+  .switch input{opacity:0;width:0;height:0;}
+  .slider{position:absolute;inset:0;background:var(--line);border-radius:22px;cursor:pointer;transition:.2s;}
+  .slider:before{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;
+    background:#fff;border-radius:50%;transition:.2s;}
+  input:checked + .slider{background:var(--accent);}
+  input:checked + .slider:before{transform:translateX(18px);}
+  .share-status{font-size:11px;color:var(--muted);}
+  .share-status.on{color:var(--accent);}
+
+  #member-list{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:8px;}
+  .member{
+    display:flex;align-items:center;gap:10px;padding:10px 10px;
+    border-radius:10px;cursor:pointer;margin-bottom:2px;
+  }
+  .member:hover{background:var(--panel-2);}
+  .member.selected{background:var(--panel-2);border:1px solid var(--accent-dim);}
+  .m-dot-wrap{position:relative;width:14px;height:14px;flex:0 0 auto;}
+  .m-dot{width:14px;height:14px;border-radius:50%;}
+  .m-dot.live{box-shadow:0 0 0 0 rgba(51,214,192,0.6);animation:blip 2.4s ease-out infinite;}
+  .m-info{flex:1;min-width:0;}
+  .m-name{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .m-meta{font-size:11px;color:var(--muted);font-family:'JetBrains Mono',monospace;}
+  .m-status-label{font-size:9.5px;text-transform:uppercase;letter-spacing:0.5px;padding:2px 6px;border-radius:5px;flex:0 0 auto;}
+  .st-live{background:rgba(51,214,192,0.15);color:var(--accent);}
+  .st-idle{background:rgba(245,166,35,0.15);color:var(--warn);}
+  .st-off{background:rgba(139,150,172,0.15);color:var(--muted);}
+
+  #empty-members{padding:20px 16px;color:var(--muted);font-size:12.5px;line-height:1.6;text-align:center;}
+
+  #sidebar-footer{padding:12px 16px;padding-bottom:calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);}
+  .leave-btn{
+    width:100%;padding:9px;border-radius:8px;border:1px solid var(--line);
+    background:transparent;color:var(--danger);font-size:12.5px;cursor:pointer;
+  }
+  .leave-btn:hover{border-color:var(--danger);background:rgba(255,93,108,0.08);}
+
+  #map{flex:1;background:var(--panel-2);}
+
+  #coord-ticker{
+    position:absolute;left:296px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:15;
+    background:var(--panel);border:1px solid var(--line);
+    border-radius:10px;padding:9px 14px;
+    font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--muted);
+    display:flex;gap:16px;pointer-events:none;
+  }
+  #coord-ticker b{color:var(--text);}
+
+  #config-banner{
+    position:absolute;top:0;left:0;right:0;z-index:1001;
+    background:var(--warn);color:#2b1c00;font-size:12.5px;
+    padding:9px 14px;display:none;align-items:center;gap:8px;
+  }
+
+  .leaflet-popup-content-wrapper{background:var(--panel);color:var(--text);border-radius:10px;}
+  .leaflet-popup-tip{background:var(--panel);}
+  .popup-name{font-weight:700;font-size:13.5px;margin-bottom:3px;}
+  .popup-meta{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);}
+
+  /* ---------- YERLER ---------- */
+  #places-section{border-top:1px solid var(--line);border-bottom:1px solid var(--line);}
+  .places-header{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:12px 16px 8px;
+  }
+  .places-header span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;font-weight:600;}
+  #add-place-btn{
+    font-size:11.5px;padding:5px 9px;border-radius:7px;border:1px solid var(--line);
+    background:var(--panel-2);color:var(--accent);cursor:pointer;
+  }
+  #add-place-btn.active{background:var(--accent);color:#062622;border-color:var(--accent);}
+  #places-list{max-height:130px;overflow-y:auto;overscroll-behavior:contain;padding:0 10px 10px;}
+  .place-chip{
+    display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;cursor:pointer;
+  }
+  .place-chip:hover{background:var(--panel-2);}
+  .place-chip .p-name{flex:1;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .place-chip .p-del{color:var(--muted);font-size:14px;padding:2px 4px;}
+  .place-chip .p-copy{color:var(--muted);font-size:12.5px;padding:2px 4px;opacity:0.7;}
+  .place-chip .p-copy:hover{opacity:1;color:var(--accent);}
+  .place-chip .p-del:hover{color:var(--danger);}
+  #places-empty{padding:2px 16px 12px;color:var(--muted);font-size:11.5px;line-height:1.5;}
+  .place-tag{
+    display:inline-flex;align-items:center;gap:3px;font-size:10.5px;
+    background:rgba(51,214,192,0.15);color:var(--accent);
+    padding:1px 6px;border-radius:6px;margin-left:6px;font-weight:600;
+  }
+  .place-label-icon{
+    background:var(--panel);border:1px solid var(--line);color:var(--text);
+    font-size:11px;font-weight:600;padding:2px 7px;border-radius:6px;
+    white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,0.3);
+  }
+
+  /* ---------- MODAL ---------- */
+  .modal-overlay{
+    position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,0.5);
+    display:none;align-items:center;justify-content:center;padding:20px;
+  }
+  .modal-overlay.show{display:flex;}
+  .modal-card{
+    width:100%;max-width:320px;background:var(--panel);border:1px solid var(--line);
+    border-radius:var(--radius);padding:22px 20px;
+  }
+  .modal-title{font-size:16px;font-weight:700;margin-bottom:16px;}
+  .modal-actions{display:flex;gap:8px;margin-top:6px;}
+  .modal-actions .btn-primary{margin-top:0;}
+
+  /* ---------- YÖNETİCİ ---------- */
+  .admin-badge{
+    display:inline-flex;align-items:center;gap:2px;font-size:9.5px;font-weight:700;
+    background:rgba(245,166,35,0.15);color:var(--warn);
+    padding:1px 6px;border-radius:6px;margin-left:6px;text-transform:uppercase;letter-spacing:0.3px;
+  }
+  .kebab-btn{
+    flex:0 0 auto;width:24px;height:24px;border-radius:6px;border:none;
+    background:transparent;color:var(--muted);cursor:pointer;font-size:15px;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .kebab-btn:hover{background:var(--panel-2);color:var(--text);}
+  .member-row-wrap{border-radius:10px;margin-bottom:2px;}
+  .member-row-wrap.menu-open{background:var(--panel-2);}
+  .member-actions{
+    display:flex;gap:6px;padding:2px 10px 10px;flex-wrap:wrap;
+  }
+  .member-actions button{
+    font-size:11px;padding:6px 9px;border-radius:7px;border:1px solid var(--line);
+    background:var(--panel);color:var(--text);cursor:pointer;
+  }
+  .member-actions button.act-suspend:hover{border-color:var(--warn);color:var(--warn);}
+  .member-actions button.act-kick:hover{border-color:var(--danger);color:var(--danger);}
+  .member-actions button.act-admin:hover{border-color:var(--accent);color:var(--accent);}
+
+  #status-banner{
+    display:none;align-items:center;gap:8px;
+    padding:10px 16px;font-size:12.5px;line-height:1.5;
+    border-bottom:1px solid var(--line);
+  }
+  #status-banner.show{display:flex;}
+  #status-banner.suspended{background:rgba(245,166,35,0.12);color:var(--warn);}
+  #status-banner.banned{background:rgba(255,93,108,0.12);color:var(--danger);}
+
+  #admin-manage-section{border-top:1px solid var(--line);padding:10px 16px;}
+  #admin-manage-section .amt{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;font-weight:600;margin-bottom:6px;}
+  .managed-chip{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    padding:6px 0;font-size:12px;
+  }
+  .managed-chip .mc-name{color:var(--muted);}
+  .managed-chip button{
+    font-size:10.5px;padding:4px 8px;border-radius:6px;border:1px solid var(--line);
+    background:var(--panel-2);color:var(--accent);cursor:pointer;
+  }
+
+  /* ---------- HAREKET DURUMU ---------- */
+  .move-tag{
+    display:inline-flex;align-items:center;gap:3px;font-size:10.5px;font-weight:600;
+    padding:1px 6px;border-radius:6px;
+  }
+  .move-tag.moving{background:rgba(51,214,192,0.15);color:var(--accent);}
+  .move-tag.idle{background:rgba(139,150,172,0.15);color:var(--muted);}
+
+  /* ---------- SON GRUPLAR ---------- */
+  #recent-groups{text-align:left;margin-top:18px;}
+  #recent-groups .rg-title{
+    font-size:11px;color:var(--muted);text-transform:uppercase;
+    letter-spacing:1px;margin-bottom:8px;
+  }
+  #recent-groups-list{display:flex;flex-direction:column;gap:6px;}
+  .recent-group-chip{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    padding:9px 12px;border-radius:9px;border:1px solid var(--line);
+    background:var(--panel-2);cursor:pointer;font-size:12.5px;
+  }
+  .recent-group-chip:hover{border-color:var(--accent);}
+  .recent-group-chip .rg-left{display:flex;flex-direction:column;gap:2px;min-width:0;}
+  .recent-group-chip .rg-code{font-family:'JetBrains Mono',monospace;font-weight:600;letter-spacing:0.3px;}
+  .recent-group-chip .rg-name{color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .recent-group-chip .rg-time{color:var(--muted);font-size:10.5px;flex:0 0 auto;}
+
+  /* ---------- SOHBET ---------- */
+  #chat-btn{position:relative;}
+  .chat-badge{
+    position:absolute;top:-5px;right:-5px;background:var(--danger);color:#fff;
+    font-size:10px;font-weight:700;border-radius:9px;min-width:16px;height:16px;
+    display:flex;align-items:center;justify-content:center;padding:0 4px;
+  }
+  #chat-backdrop{
+    display:none;position:absolute;inset:0;z-index:1099;background:rgba(0,0,0,0.35);
+  }
+  #chat-backdrop.open{display:block;}
+  #chat-panel{
+    position:absolute;top:0;right:0;bottom:0;width:340px;max-width:88%;
+    background:var(--panel);border-left:1px solid var(--line);
+    display:flex;flex-direction:column;z-index:1100;
+    transform:translateX(100%);transition:transform .22s ease;
+  }
+  #chat-panel.open{transform:translateX(0);}
+  #chat-header{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:14px 16px;border-bottom:1px solid var(--line);font-weight:700;font-size:14px;
+  }
+  #chat-messages{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:12px 14px;display:flex;flex-direction:column;gap:8px;}
+  .chat-msg{max-width:80%;padding:8px 11px;border-radius:12px;font-size:13px;line-height:1.4;}
+  .chat-msg.mine{align-self:flex-end;background:var(--accent);color:#062622;border-bottom-right-radius:3px;}
+  .chat-msg.theirs{align-self:flex-start;background:var(--panel-2);border:1px solid var(--line);border-bottom-left-radius:3px;}
+  .chat-msg.system{
+    align-self:center;background:transparent;color:var(--muted);font-size:11.5px;
+    font-style:italic;text-align:center;max-width:95%;
+  }
+  .chat-msg .cm-sender{font-size:10.5px;font-weight:700;opacity:0.75;margin-bottom:2px;}
+  .chat-msg .cm-time{font-size:9.5px;opacity:0.6;margin-top:3px;}
+  #chat-empty{color:var(--muted);font-size:12.5px;text-align:center;padding:24px 12px;}
+  #chat-input-row{display:flex;gap:8px;padding:12px 14px;padding-bottom:calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);}
+  #chat-input{
+    flex:1;padding:10px 12px;border-radius:20px;border:1px solid var(--line);
+    background:var(--panel-2);color:var(--text);font-size:16px;outline:none;
+  }
+  #chat-input:focus{border-color:var(--accent);}
+  #chat-send-btn{
+    width:38px;height:38px;border-radius:50%;border:none;background:var(--accent);
+    color:#062622;font-size:15px;cursor:pointer;flex:0 0 auto;
+  }
+  @media(max-width:720px){
+    #chat-panel{width:100%;max-width:100%;}
+  }
+
+  /* ---------- KONUMUMU BUL ---------- */
+  #locate-btn{
+    position:absolute;right:14px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:900;
+    width:42px;height:42px;border-radius:50%;border:1px solid var(--line);
+    background:var(--panel);color:var(--text);font-size:19px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 2px 8px rgba(0,0,0,0.25);
+  }
+  #locate-btn:hover{border-color:var(--accent);color:var(--accent);}
+  #locate-btn.pulsing{animation:locate-pulse 0.6s ease;}
+  @keyframes locate-pulse{0%{transform:scale(1);}50%{transform:scale(0.88);}100%{transform:scale(1);}}
+
+  /* ---------- TOAST ---------- */
+  #toast-wrap{
+    position:absolute;bottom:20px;left:50%;transform:translateX(-50%);
+    z-index:1200;display:flex;flex-direction:column;gap:8px;align-items:center;
+    pointer-events:none;
+  }
+  .toast{
+    background:var(--panel);border:1px solid var(--line);color:var(--text);
+    padding:10px 16px;border-radius:10px;font-size:12.5px;
+    box-shadow:0 4px 16px rgba(0,0,0,0.3);
+    animation:toast-in 0.25s ease, toast-out 0.3s ease 3.2s forwards;
+    max-width:86vw;
+  }
+  @keyframes toast-in{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:translateY(0);}}
+  @keyframes toast-out{to{opacity:0;transform:translateY(-6px);}}
+
+  /* ---------- AUTH ---------- */
+  .auth-tabs{display:flex;gap:6px;margin-bottom:20px;background:var(--panel-2);border-radius:9px;padding:3px;}
+  .auth-tab{
+    flex:1;text-align:center;padding:8px;border-radius:7px;font-size:12.5px;font-weight:600;
+    cursor:pointer;color:var(--muted);
+  }
+  .auth-tab.active{background:var(--panel);color:var(--accent);}
+  .auth-form{display:none;}
+  .auth-form.active{display:block;}
+  .welcome-box{
+    background:var(--panel-2);border:1px solid var(--line);border-radius:10px;
+    padding:14px 16px;margin-bottom:18px;text-align:left;
+  }
+  .welcome-box .wb-label{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:3px;}
+  .welcome-box .wb-name{font-size:15px;font-weight:700;}
+  .welcome-box .wb-email{font-size:11.5px;color:var(--muted);margin-top:2px;}
+  #logout-link{
+    font-size:11.5px;color:var(--muted);cursor:pointer;text-align:right;display:block;margin-top:8px;
+  }
+  #logout-link:hover{color:var(--danger);}
+
+  /* ---------- GENEL YÖNETİCİ PANELİ ---------- */
+  #admin-panel-btn{position:relative;}
+  #admin-panel-overlay{
+    display:none;position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,0.55);
+    align-items:center;justify-content:center;padding:20px;
+  }
+  #admin-panel-overlay.show{display:flex;}
+  #admin-panel-card{
+    width:100%;max-width:720px;max-height:82vh;background:var(--panel);
+    border:1px solid var(--line);border-radius:var(--radius);
+    display:flex;flex-direction:column;overflow:hidden;
+  }
+  #admin-panel-header{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:16px 20px;border-bottom:1px solid var(--line);
+  }
+  #admin-panel-header .apt{font-size:15px;font-weight:700;}
+  #admin-panel-body{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:8px 12px;}
+  .au-table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  .au-table th{
+    text-align:left;color:var(--muted);font-size:10.5px;text-transform:uppercase;
+    letter-spacing:0.5px;padding:8px 10px;position:sticky;top:0;background:var(--panel);
+  }
+  .au-table td{padding:9px 10px;border-top:1px solid var(--line);vertical-align:top;}
+  .au-table .au-name{font-weight:600;}
+  .au-table .au-email{color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:11.5px;}
+  .au-table .au-groups{color:var(--muted);font-size:11.5px;}
+  .au-group-pill{
+    display:inline-block;background:var(--panel-2);border:1px solid var(--line);
+    padding:1px 7px;border-radius:6px;margin:1px 3px 1px 0;font-family:'JetBrains Mono',monospace;
+  }
+  #admin-panel-empty{padding:30px;text-align:center;color:var(--muted);font-size:13px;}
+
+  .member-email-line{font-size:10.5px;color:var(--muted);font-family:'JetBrains Mono',monospace;margin-top:1px;}
+  .member-groups-line{font-size:10px;color:var(--muted);margin-top:1px;}
+
+  /* ---------- PİL / MESAFE ---------- */
+  .battery-tag{
+    display:inline-flex;align-items:center;gap:2px;font-size:10.5px;font-weight:600;color:var(--muted);
+  }
+  .battery-tag.low{color:var(--danger);}
+  .distance-tag{font-size:10.5px;color:var(--muted);}
+
+  /* ---------- İZ (TRAIL) ---------- */
+  #trail-toggle-btn.active{color:var(--accent);border-color:var(--accent);}
+
+  /* ---------- DAVET / QR ---------- */
+  #invite-modal .modal-card{max-width:300px;text-align:center;}
+  #qr-code-box{
+    display:flex;align-items:center;justify-content:center;
+    background:#fff;border-radius:12px;padding:14px;margin:16px auto;width:fit-content;
+  }
+  #invite-group-code{
+    font-family:'JetBrains Mono',monospace;font-size:18px;font-weight:700;
+    letter-spacing:1px;margin-bottom:2px;
+  }
+  #invite-copy-btn{width:100%;margin-top:4px;}
+
+  /* ---------- ANA EKRANA EKLE ---------- */
+  #install-banner{
+    display:none;align-items:center;gap:10px;
+    background:var(--panel-2);border:1px solid var(--line);border-radius:10px;
+    padding:11px 13px;margin-bottom:16px;text-align:left;
+  }
+  #install-banner.show{display:flex;}
+  #install-banner .ib-icon{font-size:22px;flex:0 0 auto;}
+  #install-banner .ib-text{flex:1;font-size:12px;line-height:1.4;color:var(--text);}
+  #install-banner .ib-text b{display:block;font-size:13px;margin-bottom:1px;}
+  #install-banner button{
+    flex:0 0 auto;font-size:12px;font-weight:700;padding:8px 12px;border-radius:8px;
+    border:none;background:var(--accent);color:#062622;cursor:pointer;
+  }
+  .ios-steps{text-align:left;font-size:13px;line-height:2;margin:14px 0;}
+  .ios-steps .step-num{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:20px;height:20px;border-radius:50%;background:var(--accent);color:#062622;
+    font-size:11px;font-weight:700;margin-right:8px;flex:0 0 auto;
+  }
+  .ios-steps div{display:flex;align-items:center;}
+
+  #sidebar-backdrop{
+    display:none;position:absolute;inset:0;z-index:999;
+    background:rgba(0,0,0,0.45);
+  }
+  #sidebar-backdrop.open{display:block;}
+
+  @media(max-width:720px){
+    #sidebar{position:absolute;left:0;top:0;bottom:0;width:78%;max-width:300px;
+      transform:translateX(-100%);transition:transform .22s ease;
+      box-shadow:20px 0 40px rgba(0,0,0,0.35);z-index:1000;}
+    #sidebar.open{transform:translateX(0);}
+    #coord-ticker{left:14px;right:14px;}
+  }
+</style>
+</head>
+<body data-theme="dark">
+
+<!-- ============ JOIN SCREEN ============ -->
+<div id="screen-auth">
+  <div class="join-card">
+    <div class="radar-wrap">
+      <div class="radar-ring"></div>
+      <div class="radar-ring r2"></div>
+      <div class="radar-ring r3"></div>
+      <div class="radar-sweep"></div>
+      <div class="radar-dot"></div>
+    </div>
+    <div class="eyebrow">Canlı Konum Ağı</div>
+    <div class="join-title">Sinyal</div>
+    <div class="join-sub">Devam etmek için giriş yap ya da hesap oluştur.</div>
+
+    <div class="auth-tabs">
+      <div class="auth-tab active" id="tab-login">Giriş Yap</div>
+      <div class="auth-tab" id="tab-register">Kayıt Ol</div>
+    </div>
+
+    <div class="auth-form active" id="form-login">
+      <div class="field">
+        <label>E-posta</label>
+        <input type="text" id="login-email" placeholder="ornek@eposta.com" autocomplete="username">
+      </div>
+      <div class="field">
+        <label>Parola</label>
+        <input type="password" id="login-password" placeholder="••••••••" autocomplete="current-password">
+      </div>
+      <button class="btn-primary" id="login-btn">Giriş Yap</button>
+    </div>
+
+    <div class="auth-form" id="form-register">
+      <div class="field">
+        <label>Ad Soyad</label>
+        <input type="text" id="reg-name" placeholder="örn. Barış" maxlength="24">
+      </div>
+      <div class="field">
+        <label>E-posta</label>
+        <input type="text" id="reg-email" placeholder="ornek@eposta.com" autocomplete="username">
+      </div>
+      <div class="field">
+        <label>Parola</label>
+        <input type="password" id="reg-password" placeholder="En az 6 karakter" autocomplete="new-password">
+      </div>
+      <button class="btn-primary" id="register-btn">Kayıt Ol</button>
+    </div>
+
+    <div class="join-error" id="auth-error"></div>
+  </div>
+</div>
+
+<div id="screen-join" style="display:none;">
+  <div class="join-card">
+    <div class="radar-wrap">
+      <div class="radar-ring"></div>
+      <div class="radar-ring r2"></div>
+      <div class="radar-ring r3"></div>
+      <div class="radar-sweep"></div>
+      <div class="radar-dot"></div>
+    </div>
+    <div class="eyebrow">Canlı Konum Ağı</div>
+    <div class="join-title">Sinyal</div>
+    <div class="join-sub">Bir gruba katıl, herkesin konumunu anlık gör.</div>
+
+    <div id="install-banner">
+      <span class="ib-icon">📲</span>
+      <span class="ib-text"><b>Ana ekranına ekle</b>Uygulama gibi hızlıca açılsın</span>
+      <button id="install-banner-btn">Ekle</button>
+    </div>
+
+    <div class="welcome-box">
+      <div class="wb-label">Giriş yapan hesap</div>
+      <div class="wb-name" id="wb-name">—</div>
+      <div class="wb-email" id="wb-email">—</div>
+      <span id="logout-link">Çıkış Yap</span>
+    </div>
+
+    <div id="recent-groups" style="display:none;">
+      <div class="rg-title">Gruplarım — birine dokun ve katıl</div>
+      <div id="recent-groups-list"></div>
+    </div>
+
+    <div class="join-hint" style="margin:4px 0 10px;text-align:center;">veya yeni bir gruba katıl</div>
+
+    <div class="field">
+      <label>Grup Kodu</label>
+      <div class="field-row">
+        <input type="text" id="group-input" placeholder="örn. AILE-42" maxlength="16">
+        <button class="btn-ghost" id="new-code-btn" title="Yeni kod üret">🎲</button>
+      </div>
+    </div>
+
+    <button class="btn-primary" id="join-btn">Gruba Katıl</button>
+    <div class="join-error" id="join-error"></div>
+    <div class="join-hint">Aynı grup kodunu kullanan herkes birbirini haritada canlı olarak görür. Kodu paylaşarak arkadaşlarını davet edebilirsin.</div>
+  </div>
+</div>
+
+<!-- ============ APP SCREEN ============ -->
+<div id="screen-app">
+  <div id="config-banner">
+    ⚠️ Firebase yapılandırması eksik — dosyanın başındaki <code class="mono">firebaseConfig</code> alanını kendi Firebase Realtime Database bilgilerinle doldurman gerekiyor.
+  </div>
+  <div id="topbar">
+    <button class="icon-btn" id="sidebar-toggle" style="display:none;position:relative;">☰<span id="member-count-badge" style="position:absolute;top:-5px;right:-5px;background:var(--accent);color:#062622;font-size:10px;font-weight:700;border-radius:9px;min-width:16px;height:16px;display:none;align-items:center;justify-content:center;padding:0 3px;">0</span></button>
+    <div class="brand"><span class="brand-dot"></span>SİNYAL</div>
+    <div id="group-chip" title="Davet et">GRUP: ----</div>
+    <div class="topbar-spacer"></div>
+    <button class="icon-btn active" id="trail-toggle-btn" title="İzleri Göster/Gizle">🧵</button>
+    <button class="icon-btn" id="chat-btn" title="Sohbet">💬<span id="chat-badge" class="chat-badge" style="display:none;">0</span></button>
+    <button class="icon-btn" id="admin-panel-btn" title="Site Yöneticisi" style="display:none;">🛡</button>
+    <button class="icon-btn" id="settings-btn" title="Ayarlar">⚙️</button>
+    <button class="icon-btn" id="theme-btn" title="Tema değiştir">🌙</button>
+  </div>
+
+  <div id="body-wrap">
+    <div id="sidebar-backdrop"></div>
+    <div id="sidebar">
+      <div id="status-banner"></div>
+      <div id="share-toggle-wrap">
+        <div class="toggle-row">
+          <span>Konumumu Paylaş</span>
+          <label class="switch">
+            <input type="checkbox" id="share-switch" checked>
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="share-status on" id="share-status">Yayında — canlı konum gönderiliyor</div>
+      </div>
+      <div id="places-section">
+        <div class="places-header">
+          <span>Kayıtlı Yerler</span>
+          <button id="add-place-btn">+ Yer Ekle</button>
+        </div>
+        <div id="places-list"></div>
+      </div>
+      <div id="member-list"></div>
+      <div id="admin-manage-section" style="display:none;"></div>
+      <div id="sidebar-footer">
+        <button class="leave-btn" id="leave-btn">Gruptan Ayrıl</button>
+      </div>
+    </div>
+    <div id="map"></div>
+    <button id="locate-btn" title="Konumumu Bul">🎯</button>
+    <div id="coord-ticker">
+      <span>ENL <b id="tk-lat">—</b></span>
+      <span>BOY <b id="tk-lng">—</b></span>
+      <span>İSABET <b id="tk-acc">—</b></span>
+    </div>
+    <div id="toast-wrap"></div>
+
+    <div id="chat-backdrop"></div>
+    <div id="chat-panel">
+      <div id="chat-header">
+        <span>💬 Grup Sohbeti</span>
+        <button class="icon-btn" id="chat-close-btn">✕</button>
+      </div>
+      <div id="chat-messages"></div>
+      <div id="chat-input-row">
+        <input type="text" id="chat-input" placeholder="Mesaj yaz..." maxlength="500">
+        <button id="chat-send-btn">➤</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="install-success-modal">
+  <div class="modal-card">
+    <div class="modal-title">✅ Kuruldu!</div>
+    <div class="ios-steps">
+      <div>Sinyal artık uygulamalarında görünüyor.</div>
+    </div>
+    <div class="join-hint" style="margin-bottom:14px;">
+      Bilgisayar açıldığında otomatik başlamasını istersen: <b>chrome://apps</b> adresine git, Sinyal'e sağ tıkla ve <b>"Oturum açıldığında uygulamayı başlat"</b> seçeneğini işaretle.
+    </div>
+    <button class="btn-primary" id="install-success-close-btn">Tamam</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="ios-install-modal">
+  <div class="modal-card">
+    <div class="modal-title">📲 Ana Ekrana Ekle</div>
+    <div class="ios-steps">
+      <div><span class="step-num">1</span> Alttaki paylaş simgesine <b>&nbsp;⬆️&nbsp;</b>dokun</div>
+      <div><span class="step-num">2</span> <b>&nbsp;"Ana Ekrana Ekle"&nbsp;</b>seçeneğini bul</div>
+      <div><span class="step-num">3</span> Sağ üstteki <b>&nbsp;"Ekle"&nbsp;</b>ye dokun</div>
+    </div>
+    <button class="btn-primary" id="ios-install-close-btn">Anladım</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="settings-modal">
+  <div class="modal-card">
+    <div class="modal-title">⚙️ Hesap Ayarları</div>
+    <div class="field">
+      <label>Kullanıcı Adı</label>
+      <input type="text" id="settings-name-input" placeholder="Adın" maxlength="24">
+    </div>
+    <div class="field">
+      <label>E-posta</label>
+      <input type="text" id="settings-email-view" disabled style="opacity:0.6;">
+    </div>
+    <div class="field">
+      <label>IP Adresin</label>
+      <input type="text" id="settings-ip-view" disabled style="opacity:0.6;" value="Alınıyor...">
+    </div>
+    <div class="join-error" id="settings-error"></div>
+    <div class="join-hint" id="settings-success" style="color:var(--accent);display:none;">✓ Kaydedildi.</div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="settings-cancel-btn" style="flex:1;">Vazgeç</button>
+      <button class="btn-primary" id="settings-save-btn" style="flex:1;">Kaydet</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="invite-modal">
+  <div class="modal-card">
+    <div class="modal-title">Gruba Davet Et</div>
+    <div id="invite-group-code">----</div>
+    <div style="font-size:11.5px;color:var(--muted);">Bu kodu ya da QR'ı paylaş</div>
+    <div id="qr-code-box"></div>
+    <button class="btn-primary" id="invite-copy-btn">🔗 Bağlantıyı Kopyala</button>
+    <button class="btn-ghost" id="invite-close-btn" style="width:100%;margin-top:8px;">Kapat</button>
+  </div>
+</div>
+
+<div id="admin-panel-overlay">
+  <div id="admin-panel-card">
+    <div id="admin-panel-header">
+      <span class="apt">🛡 Site Yöneticisi — Tüm Kullanıcılar</span>
+      <button class="icon-btn" id="admin-panel-close-btn">✕</button>
+    </div>
+    <div id="admin-panel-body">
+      <div id="admin-panel-empty">Yükleniyor...</div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="place-modal">
+  <div class="modal-card">
+    <div class="modal-title">📍 Yer Ekle</div>
+    <div class="field">
+      <label>Yer Adı</label>
+      <input type="text" id="place-name-input" placeholder="örn. Ev, Okul, İş" maxlength="24">
+    </div>
+    <div class="field">
+      <label>Yarıçap (metre)</label>
+      <input type="text" id="place-radius-input" value="120">
+    </div>
+    <div class="field" style="display:flex;align-items:center;gap:9px;">
+      <label class="switch" style="margin:0;">
+        <input type="checkbox" id="place-notify-input" checked>
+        <span class="slider"></span>
+      </label>
+      <span style="font-size:12.5px;color:var(--text);">Biri buraya ulaştığında bana bildirim gönder</span>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="place-cancel-btn" style="flex:1;">Vazgeç</button>
+      <button class="btn-primary" id="place-save-btn" style="flex:1;">Kaydet</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+/* =========================================================
+   FIREBASE YAPILANDIRMASI
+   Kendi Firebase projenin "Realtime Database" bilgilerini
+   buraya yapıştır (Firebase Console > Project Settings > Web App).
+   ========================================================= */
+const firebaseConfig = {
+  apiKey: "AIzaSyCTxIpPHkvrPefqrHefyVaEFZKzO5N7aIU",
+  authDomain: "konum-bdee4.firebaseapp.com",
+  databaseURL: "https://konum-bdee4-default-rtdb.firebaseio.com",
+  projectId: "konum-bdee4",
+  storageBucket: "konum-bdee4.firebasestorage.app",
+  messagingSenderId: "921338238727",
+  appId: "1:921338238727:web:cf0f76456baa4bd17697a2",
+  measurementId: "G-621FK8PKK0"
+};
+
+const isConfigMissing = firebaseConfig.apiKey === "BURAYA_API_KEY";
+let db = null;
+let auth = null;
+if(!isConfigMissing){
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.database();
+  auth = firebase.auth();
+} else {
+  document.getElementById('config-banner').style.display = 'flex';
+}
+
+/* Genel yönetici (site sahibi) e-postası — yanlışsa burayı değiştir */
+const SUPER_ADMIN_EMAIL = "mrpeace0365@gmail.com";
+
+/* ---------------- Yardımcılar ---------------- */
+const COLORS = ["#33D6C0","#F5A623","#7C9CFF","#FF7CC8","#B6E24D","#FF8A5C","#5CD1FF","#E36BFF"];
+function colorFor(id){
+  let h=0; for(let i=0;i<id.length;i++){ h = (h*31 + id.charCodeAt(i)) >>> 0; }
+  return COLORS[h % COLORS.length];
+}
+function uuid(){
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c=>{
+    const r = Math.random()*16|0, v = c==='x'?r:(r&0x3|0x8);
+    return v.toString(16);
+  });
+}
+function randomCode(){
+  const words=["EFES","MARMARA","ULUDAG","KARDELEN","GEZI","YOL","IZ","SINYAL"];
+  return words[Math.floor(Math.random()*words.length)] + "-" + Math.floor(10+Math.random()*89);
+}
+function fmtAgo(ms){
+  const s = Math.round((Date.now()-ms)/1000);
+  if(s<5) return "az önce";
+  if(s<60) return s+" sn önce";
+  const m = Math.round(s/60);
+  if(m<60) return m+" dk önce";
+  const h = Math.round(m/60);
+  return h+" sa önce";
+}
+function statusOf(ms){
+  const s = (Date.now()-ms)/1000;
+  if(s<25) return 'live';
+  if(s<120) return 'idle';
+  return 'off';
+}
+function detectDeviceType(){
+  const ua = navigator.userAgent || '';
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(ua);
+  return isMobile ? 'Mobil' : 'Bilgisayar';
+}
+const myDeviceType = detectDeviceType();
+function authErrorMessage(code){
+  const map = {
+    'auth/email-already-in-use': 'Bu e-posta zaten kayıtlı. Giriş Yap sekmesini dene.',
+    'auth/invalid-email': 'Geçerli bir e-posta adresi gir.',
+    'auth/weak-password': 'Parola en az 6 karakter olmalı.',
+    'auth/missing-password': 'Lütfen bir parola gir.',
+    'auth/user-not-found': 'Bu e-postayla kayıtlı bir hesap bulunamadı.',
+    'auth/wrong-password': 'Parola hatalı.',
+    'auth/invalid-credential': 'E-posta veya parola hatalı.',
+    'auth/too-many-requests': 'Çok fazla deneme yapıldı. Biraz sonra tekrar dene.',
+    'auth/network-request-failed': 'İnternet bağlantısı sorunlu görünüyor.',
+    'auth/operation-not-allowed': 'E-posta/Parola girişi bu projede henüz açık değil. Firebase Console > Authentication > Sign-in method kısmından etkinleştirmen gerekiyor.',
+    'auth/user-disabled': 'Bu hesap devre dışı bırakılmış.'
+  };
+  return map[code] || ('Bir şeyler ters gitti (' + (code||'bilinmeyen hata') + ').');
+}
+
+/* ---------------- Kimlik (Firebase Auth) ---------------- */
+let currentUser = null;
+let deviceId = null;
+let myName = "";
+let myColor = null;
+let myGroup = localStorage.getItem('sinyal_group') || "";
+
+let watchId = null;
+let myBatteryLevel = null;
+let myBatteryCharging = null;
+let sharing = true;
+let map, membersLayer = {}, selectedId = null, lastSentAt = 0;
+let membersData = {};
+let placesData = {};
+let placesLayer = {};
+let addPlaceMode = false;
+let pendingLatLng = null;
+
+let isAdmin = false;
+let adminsData = {};
+let suspendedData = {};
+let bannedData = {};
+let openMenuId = null;
+let iAmSuspended = false;
+let prevPositions = {};
+let usersDirectory = {};
+let usersDirectoryListening = false;
+
+let chatMessages = {};
+let chatOpen = false;
+let chatUnread = 0;
+let chatBaselineReady = false;
+
+/* ---------------- Grup geçmişi (hesaba bağlı, Firebase'den) ---------------- */
+function loadGroupHistoryLocal(){
+  try{ return JSON.parse(localStorage.getItem('sinyal_history')||'[]'); }
+  catch(e){ return []; }
+}
+function saveGroupHistoryLocal(code, name){
+  let hist = loadGroupHistoryLocal();
+  hist = hist.filter(h=> (h.code||'').toUpperCase() !== code.toUpperCase());
+  hist.unshift({code, name, lastJoined: Date.now()});
+  hist = hist.slice(0, 6);
+  localStorage.setItem('sinyal_history', JSON.stringify(hist));
+}
+
+function renderGroupHistory(){
+  const wrap = document.getElementById('recent-groups');
+  const list = document.getElementById('recent-groups-list');
+  wrap.style.display = 'none';
+  list.innerHTML = '<div class="join-hint" style="margin:0 0 8px;">Yükleniyor...</div>';
+  wrap.style.display = 'block';
+
+  const renderList = (entries)=>{
+    if(!entries.length){ wrap.style.display = 'none'; return; }
+    wrap.style.display = 'block';
+    entries.sort((a,b)=> (b.lastJoined||0) - (a.lastJoined||0));
+    list.innerHTML = entries.map(h=>`
+      <div class="recent-group-chip" data-code="${escapeHtml(h.code)}">
+        <div class="rg-left">
+          <span class="rg-code">${escapeHtml(h.code)}</span>
+        </div>
+        <span class="rg-time">${h.lastJoined ? fmtAgo(h.lastJoined) : ''}</span>
+      </div>`).join('');
+    list.querySelectorAll('.recent-group-chip').forEach(el=>{
+      el.onclick = ()=>{
+        const code = el.getAttribute('data-code');
+        document.getElementById('group-input').value = code;
+        attemptJoinGroup(code);
+      };
+    });
+  };
+
+  if(db && deviceId){
+    db.ref('kullanicilar/'+deviceId+'/gruplar').once('value').then(snap=>{
+      const data = snap.val() || {};
+      const entries = Object.values(data).filter(g=> g && g.code);
+      renderList(entries);
+    }).catch(()=>{
+      renderList(loadGroupHistoryLocal());
+    });
+  } else {
+    renderList(loadGroupHistoryLocal());
+  }
+}
+
+/* ---------------- Auth: sekme geçişi ---------------- */
+document.getElementById('tab-login').onclick = ()=>{
+  document.getElementById('tab-login').classList.add('active');
+  document.getElementById('tab-register').classList.remove('active');
+  document.getElementById('form-login').classList.add('active');
+  document.getElementById('form-register').classList.remove('active');
+  document.getElementById('auth-error').textContent = '';
+};
+document.getElementById('tab-register').onclick = ()=>{
+  document.getElementById('tab-register').classList.add('active');
+  document.getElementById('tab-login').classList.remove('active');
+  document.getElementById('form-register').classList.add('active');
+  document.getElementById('form-login').classList.remove('active');
+  document.getElementById('auth-error').textContent = '';
+};
+
+document.getElementById('register-btn').onclick = ()=>{
+  const name = document.getElementById('reg-name').value.trim();
+  const email = document.getElementById('reg-email').value.trim();
+  const password = document.getElementById('reg-password').value;
+  const err = document.getElementById('auth-error');
+  err.textContent = '';
+  if(!name){ err.textContent = 'Lütfen adını yaz.'; return; }
+  if(!email){ err.textContent = 'Lütfen e-posta adresini yaz.'; return; }
+  if(!password || password.length<6){ err.textContent = 'Parola en az 6 karakter olmalı.'; return; }
+  if(!auth){ err.textContent = 'Firebase yapılandırması eksik.'; return; }
+  document.getElementById('register-btn').disabled = true;
+  auth.createUserWithEmailAndPassword(email, password).then(cred=>{
+    return cred.user.updateProfile({displayName: name}).then(()=>{
+      return db.ref('kullanicilar/'+cred.user.uid).set({
+        email: email, name: name, createdAt: firebase.database.ServerValue.TIMESTAMP
+      });
+    });
+  }).catch(e=>{
+    document.getElementById('register-btn').disabled = false;
+    err.textContent = authErrorMessage(e.code);
+  });
+};
+
+document.getElementById('login-btn').onclick = ()=>{
+  const email = document.getElementById('login-email').value.trim();
+  const password = document.getElementById('login-password').value;
+  const err = document.getElementById('auth-error');
+  err.textContent = '';
+  if(!email || !password){ err.textContent = 'E-posta ve parolanı gir.'; return; }
+  if(!auth){ err.textContent = 'Firebase yapılandırması eksik.'; return; }
+  document.getElementById('login-btn').disabled = true;
+  auth.signInWithEmailAndPassword(email, password).catch(e=>{
+    document.getElementById('login-btn').disabled = false;
+    err.textContent = authErrorMessage(e.code);
+  });
+};
+
+document.getElementById('logout-link').onclick = ()=>{
+  if(auth) auth.signOut();
+};
+
+/* ---------------- Auth durum değişikliği ---------------- */
+if(auth){
+  auth.onAuthStateChanged(user=>{
+    document.getElementById('login-btn').disabled = false;
+    document.getElementById('register-btn').disabled = false;
+    if(user){
+      currentUser = user;
+      deviceId = user.uid;
+      myName = user.displayName || (user.email||'').split('@')[0];
+      myColor = colorFor(deviceId);
+      document.getElementById('wb-name').textContent = myName;
+      document.getElementById('wb-email').textContent = user.email || '';
+      document.getElementById('admin-panel-btn').style.display =
+        (user.email && user.email.toLowerCase()===SUPER_ADMIN_EMAIL.toLowerCase()) ? 'flex' : 'none';
+      document.getElementById('screen-auth').style.display = 'none';
+      document.getElementById('screen-join').style.display = 'flex';
+      showJoinScreen();
+    } else {
+      currentUser = null; deviceId = null;
+      document.getElementById('screen-join').style.display = 'none';
+      document.getElementById('screen-auth').style.display = 'flex';
+    }
+  });
+} else {
+  document.getElementById('config-banner').style.display = 'flex';
+}
+
+/* ---------------- Grup seçim ekranı ---------------- */
+function showJoinScreen(){
+  const params = new URLSearchParams(location.search);
+  if(params.get('grup')) myGroup = params.get('grup').toUpperCase();
+  document.getElementById('group-input').value = myGroup || randomCode();
+  renderGroupHistory();
+  updateInstallBanner();
+}
+
+/* ---------------- Ana Ekrana Ekle (PWA) ---------------- */
+let deferredInstallPrompt = null;
+const isIOSDevice = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+const isStandaloneMode = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+/* Chrome/Edge'in masaüstünde "Yükle" butonunu göstermesi için gerçek bir
+   service worker kaydı gerekiyor — bu dosyanın yanında sw.js olmalı. */
+if('serviceWorker' in navigator){
+  window.addEventListener('load', ()=>{
+    navigator.serviceWorker.register('sw.js').catch(err=>{
+      console.warn('Service worker kaydı yapılamadı (sw.js dosyası bu HTML ile aynı klasörde mi?):', err);
+    });
+  });
+}
+
+window.addEventListener('beforeinstallprompt', (e)=>{
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  updateInstallBanner();
+});
+window.addEventListener('appinstalled', ()=>{
+  deferredInstallPrompt = null;
+  updateInstallBanner();
+  if(!isIOSDevice) showInstallSuccessModal();
+});
+
+function showInstallSuccessModal(){
+  const modal = document.getElementById('install-success-modal');
+  if(modal) modal.classList.add('show');
+}
+
+function updateInstallBanner(){
+  const banner = document.getElementById('install-banner');
+  if(!banner) return;
+  if(isStandaloneMode || localStorage.getItem('sinyal_install_dismissed')==='1'){
+    banner.classList.remove('show');
+    return;
+  }
+  if(deferredInstallPrompt || isIOSDevice){
+    banner.classList.add('show');
+  } else {
+    banner.classList.remove('show');
+  }
+}
+
+document.getElementById('install-banner-btn').onclick = ()=>{
+  if(deferredInstallPrompt){
+    deferredInstallPrompt.prompt();
+    deferredInstallPrompt.userChoice.finally(()=>{
+      deferredInstallPrompt = null;
+      updateInstallBanner();
+    });
+  } else if(isIOSDevice){
+    document.getElementById('ios-install-modal').classList.add('show');
+  }
+};
+document.getElementById('ios-install-close-btn').onclick = ()=>{
+  document.getElementById('ios-install-modal').classList.remove('show');
+  localStorage.setItem('sinyal_install_dismissed','1');
+  updateInstallBanner();
+};
+document.getElementById('install-success-close-btn').onclick = ()=>{
+  document.getElementById('install-success-modal').classList.remove('show');
+};
+
+document.getElementById('new-code-btn').onclick = ()=>{
+  document.getElementById('group-input').value = randomCode();
+};
+
+function attemptJoinGroup(rawCode){
+  const group = (rawCode||'').trim().toUpperCase().replace(/\s+/g,'-');
+  const err = document.getElementById('join-error');
+  if(!group){ err.textContent = "Lütfen bir grup kodu gir ya da zar butonuyla üret."; return; }
+  err.textContent = "";
+  myGroup = group;
+  localStorage.setItem('sinyal_group', myGroup);
+
+  if(!db){ saveGroupHistoryLocal(myGroup, myName); enterApp(); return; }
+  document.getElementById('join-btn').disabled = true;
+  db.ref('gruplar/'+myGroup+'/yasakli/'+deviceId).once('value').then(snap=>{
+    document.getElementById('join-btn').disabled = false;
+    if(snap.val()){
+      err.textContent = "Bu gruptan çıkarıldın, bu hesapla tekrar katılamazsın.";
+      return;
+    }
+    saveGroupHistoryLocal(myGroup, myName);
+    db.ref('kullanicilar/'+deviceId+'/gruplar/'+myGroup).set({
+      code: myGroup, lastJoined: firebase.database.ServerValue.TIMESTAMP
+    });
+    db.ref('kullanicilar/'+deviceId).update({
+      lastDeviceType: myDeviceType,
+      lastSeenAt: firebase.database.ServerValue.TIMESTAMP
+    });
+    enterApp();
+  }).catch(()=>{
+    document.getElementById('join-btn').disabled = false;
+    saveGroupHistoryLocal(myGroup, myName);
+    enterApp();
+  });
+}
+
+document.getElementById('join-btn').onclick = ()=>{
+  attemptJoinGroup(document.getElementById('group-input').value);
+};
+
+/* ---------------- Uygulamaya giriş ---------------- */
+function enterApp(){
+  document.getElementById('screen-join').style.display = 'none';
+  document.getElementById('screen-app').classList.add('active');
+  document.getElementById('group-chip').textContent = 'GRUP: ' + myGroup;
+  initMap();
+  if(db){
+    listenGroup();
+    listenPlaces();
+    listenAdmin();
+    listenChat();
+    startSharing();
+  }
+  requestNotifyPermission();
+  fetchMyIp();
+  window.addEventListener('resize', handleResponsive);
+  handleResponsive();
+}
+
+function handleResponsive(){
+  const toggle = document.getElementById('sidebar-toggle');
+  toggle.style.display = window.innerWidth<=720 ? 'flex' : 'none';
+}
+document.getElementById('sidebar-toggle').onclick = ()=>{
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('sidebar-backdrop').classList.toggle('open');
+};
+document.getElementById('sidebar-backdrop').onclick = ()=>{
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('sidebar-backdrop').classList.remove('open');
+};
+
+document.getElementById('group-chip').onclick = openInviteModal;
+
+function openInviteModal(){
+  document.getElementById('invite-group-code').textContent = myGroup;
+  const box = document.getElementById('qr-code-box');
+  box.innerHTML = '';
+  const url = location.origin + location.pathname + '?grup=' + encodeURIComponent(myGroup);
+  if(typeof QRCode !== 'undefined'){
+    new QRCode(box, {
+      text: url, width: 200, height: 200,
+      colorDark: '#0B1220', colorLight: '#ffffff',
+      correctLevel: QRCode.CorrectLevel.M
+    });
+  } else {
+    box.innerHTML = '<div style="color:#333;font-size:12px;padding:20px;">QR kod yüklenemedi, bağlantıyı kopyalayabilirsin.</div>';
+  }
+  document.getElementById('invite-modal').classList.add('show');
+}
+document.getElementById('invite-close-btn').onclick = ()=>{
+  document.getElementById('invite-modal').classList.remove('show');
+};
+document.getElementById('invite-copy-btn').onclick = ()=>{
+  const url = location.origin + location.pathname + '?grup=' + encodeURIComponent(myGroup);
+  navigator.clipboard.writeText(url).then(()=>{
+    showToast('Bağlantı kopyalandı ✓');
+  }).catch(()=> showToast('Kopyalanamadı, elle seçip kopyalayabilirsin.'));
+};
+
+document.getElementById('theme-btn').onclick = ()=>{
+  const cur = document.body.getAttribute('data-theme');
+  const next = cur==='dark' ? 'light' : 'dark';
+  document.body.setAttribute('data-theme', next);
+  document.getElementById('theme-btn').textContent = next==='dark' ? '🌙' : '☀️';
+  localStorage.setItem('sinyal_theme', next);
+};
+const savedTheme = localStorage.getItem('sinyal_theme');
+if(savedTheme){
+  document.body.setAttribute('data-theme', savedTheme);
+  document.getElementById('theme-btn').textContent = savedTheme==='dark' ? '🌙' : '☀️';
+}
+
+/* ---------------- Yer ekleme ---------------- */
+document.getElementById('add-place-btn').onclick = ()=>{
+  addPlaceMode = !addPlaceMode;
+  const btn = document.getElementById('add-place-btn');
+  btn.classList.toggle('active', addPlaceMode);
+  btn.textContent = addPlaceMode ? 'Haritaya Tıkla...' : '+ Yer Ekle';
+  document.getElementById('map').style.cursor = addPlaceMode ? 'crosshair' : '';
+};
+
+document.getElementById('place-cancel-btn').onclick = ()=>{
+  document.getElementById('place-modal').classList.remove('show');
+  pendingLatLng = null;
+};
+
+document.getElementById('place-save-btn').onclick = ()=>{
+  const name = document.getElementById('place-name-input').value.trim();
+  const radius = parseInt(document.getElementById('place-radius-input').value, 10) || 120;
+  const wantsNotify = document.getElementById('place-notify-input').checked;
+  if(!name || !pendingLatLng) { document.getElementById('place-modal').classList.remove('show'); return; }
+  const placeId = uuid();
+  if(db){
+    db.ref('yerler/'+myGroup+'/'+placeId).set({
+      name, lat: pendingLatLng.lat, lng: pendingLatLng.lng, radius,
+      notifyDeviceId: wantsNotify ? deviceId : null,
+      notifyName: wantsNotify ? myName : null
+    });
+  }
+  document.getElementById('place-modal').classList.remove('show');
+  pendingLatLng = null;
+  addPlaceMode = false;
+  const btn = document.getElementById('add-place-btn');
+  btn.classList.remove('active');
+  btn.textContent = '+ Yer Ekle';
+  document.getElementById('map').style.cursor = '';
+};
+
+function listenPlaces(){
+  db.ref('yerler/'+myGroup).on('value', snap=>{
+    placesData = snap.val() || {};
+    renderPlaces();
+    renderPlacesList();
+    computeArrivals();
+    renderMembers();
+    renderMarkers();
+  });
+}
+
+function deletePlace(id){
+  if(db) db.ref('yerler/'+myGroup+'/'+id).remove();
+}
+
+function renderPlaces(){
+  const seen = new Set();
+  Object.entries(placesData).forEach(([id, p])=>{
+    seen.add(id);
+    if(placesLayer[id]){
+      placesLayer[id].circle.setLatLng([p.lat,p.lng]).setRadius(p.radius||120);
+      placesLayer[id].marker.setLatLng([p.lat,p.lng]);
+    } else {
+      const circle = L.circle([p.lat,p.lng], {
+        radius: p.radius||120, color:'#33D6C0', weight:1.5,
+        fillColor:'#33D6C0', fillOpacity:0.08, dashArray:'4,5'
+      }).addTo(map);
+      const marker = L.marker([p.lat,p.lng], {
+        icon: L.divIcon({
+          className:'',
+          html:`<div class="place-label-icon">📍 ${escapeHtml(p.name)}</div>`,
+          iconSize:[20,20], iconAnchor:[10,10]
+        })
+      }).addTo(map);
+      marker.bindPopup(`<div class="popup-name">📍 ${escapeHtml(p.name)}</div>
+        <div class="popup-meta">Yarıçap: ${p.radius||120} m${p.notifyDeviceId ? ' · 🔔 '+escapeHtml(p.notifyName||'birine')+' bildirim alıyor' : ''}</div>
+        <div style="margin-top:6px;"><a href="#" onclick="window.__deletePlace('${id}');return false;" style="color:#FF5D6C;font-size:12px;">Bu yeri sil</a></div>`);
+      placesLayer[id] = {circle, marker};
+    }
+  });
+  Object.keys(placesLayer).forEach(id=>{
+    if(!seen.has(id)){
+      map.removeLayer(placesLayer[id].circle);
+      map.removeLayer(placesLayer[id].marker);
+      delete placesLayer[id];
+    }
+  });
+}
+
+function renderPlacesList(){
+  const list = document.getElementById('places-list');
+  const entries = Object.entries(placesData);
+  if(!entries.length){
+    list.innerHTML = '<div id="places-empty">Henüz kayıtlı yer yok. "+ Yer Ekle" ile haritaya tıklayıp ev, okul gibi noktalar ekleyebilirsin.</div>';
+    return;
+  }
+  list.innerHTML = entries.map(([id,p])=>`
+    <div class="place-chip" data-id="${id}">
+      <span class="p-name">📍 ${escapeHtml(p.name)}</span>
+      <span class="p-copy" data-copy="${id}" title="Diğer gruplarıma da ekle">📤</span>
+      <span class="p-del" data-del="${id}">✕</span>
+    </div>`).join('');
+  list.querySelectorAll('.place-chip').forEach(el=>{
+    el.onclick = (e)=>{
+      if(e.target.dataset.del || e.target.dataset.copy) return;
+      const p = placesData[el.dataset.id];
+      if(p) map.flyTo([p.lat,p.lng], 16, {duration:0.6});
+    };
+  });
+  list.querySelectorAll('[data-del]').forEach(el=>{
+    el.onclick = (e)=>{
+      e.stopPropagation();
+      if(confirm('Bu yeri silmek istediğine emin misin?')) deletePlace(el.getAttribute('data-del'));
+    };
+  });
+  list.querySelectorAll('[data-copy]').forEach(el=>{
+    el.onclick = (e)=>{
+      e.stopPropagation();
+      copyPlaceToMyGroups(el.getAttribute('data-copy'));
+    };
+  });
+}
+
+function copyPlaceToMyGroups(placeId){
+  const p = placesData[placeId];
+  if(!p || !db) return;
+  db.ref('kullanicilar/'+deviceId+'/gruplar').once('value').then(snap=>{
+    const myGroups = Object.values(snap.val()||{}).map(g=>g.code).filter(c=> c && c!==myGroup);
+    if(!myGroups.length){
+      showToast('Başka bir grubun görünmüyor.');
+      return;
+    }
+    const writes = myGroups.map(code=>{
+      const newId = uuid();
+      return db.ref('yerler/'+code+'/'+newId).set({
+        name: p.name, lat: p.lat, lng: p.lng, radius: p.radius||120,
+        notifyDeviceId: deviceId, notifyName: myName
+      });
+    });
+    Promise.all(writes).then(()=>{
+      showToast(`"${p.name}" ${myGroups.length} gruba kopyalandı.`);
+    }).catch(()=> showToast('Kopyalarken bir hata oldu.'));
+  }).catch(()=> showToast('Gruplar okunurken bir hata oldu.'));
+}
+window.__deletePlace = (id)=>{
+  if(confirm('Bu yeri silmek istediğine emin misin?')) deletePlace(id);
+};
+
+function haversineMeters(lat1,lng1,lat2,lng2){
+  const R = 6371000;
+  const dLat = (lat2-lat1)*Math.PI/180;
+  const dLng = (lng2-lng1)*Math.PI/180;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)**2;
+  return R * 2*Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+function nearestPlaceFor(m){
+  if(m.lat==null || m.lng==null) return null;
+  for(const p of Object.values(placesData)){
+    const d = haversineMeters(m.lat, m.lng, p.lat, p.lng);
+    if(d <= (p.radius||120)) return p.name;
+  }
+  return null;
+}
+
+/* ---------------- Yönetici ---------------- */
+function listenAdmin(){
+  const adminsRef = db.ref('gruplar/'+myGroup+'/yoneticiler');
+  adminsRef.once('value').then(snap=>{
+    const current = snap.val() || {};
+    if(Object.keys(current).length === 0){
+      adminsRef.child(deviceId).set({name: myName, since: firebase.database.ServerValue.TIMESTAMP});
+    }
+  });
+  adminsRef.on('value', snap=>{
+    adminsData = snap.val() || {};
+    isAdmin = !!adminsData[deviceId];
+    if(isAdmin && !usersDirectoryListening){
+      usersDirectoryListening = true;
+      db.ref('kullanicilar').on('value', usnap=>{
+        usersDirectory = usnap.val() || {};
+        renderMembers();
+      });
+    }
+    renderMembers();
+    renderAdminManage();
+  });
+
+  db.ref('gruplar/'+myGroup+'/askida').on('value', snap=>{
+    suspendedData = snap.val() || {};
+    iAmSuspended = !!suspendedData[deviceId];
+    updateStatusBanner();
+    renderMembers();
+    renderMarkers();
+    renderAdminManage();
+    if(iAmSuspended && watchId!==null){
+      navigator.geolocation.clearWatch(watchId); watchId = null;
+      db.ref('konumTakip/'+myGroup+'/'+deviceId).remove();
+    } else if(!iAmSuspended && sharing && watchId===null){
+      startSharing();
+    }
+  });
+
+  db.ref('gruplar/'+myGroup+'/yasakli').on('value', snap=>{
+    bannedData = snap.val() || {};
+    if(bannedData[deviceId]){
+      if(watchId!==null){ navigator.geolocation.clearWatch(watchId); watchId=null; }
+      db.ref('konumTakip/'+myGroup+'/'+deviceId).remove();
+      alert("Yönetici seni bu gruptan çıkardı.");
+      location.reload();
+      return;
+    }
+    renderMembers();
+    renderMarkers();
+    renderAdminManage();
+  });
+}
+
+function updateStatusBanner(){
+  const banner = document.getElementById('status-banner');
+  if(iAmSuspended){
+    banner.className = 'show suspended';
+    banner.textContent = '⏸ Yönetici tarafından askıya alındın — konumun diğerlerine gösterilmiyor.';
+  } else {
+    banner.className = '';
+    banner.textContent = '';
+  }
+}
+
+function toggleAdminRole(id, name){
+  const ref = db.ref('gruplar/'+myGroup+'/yoneticiler/'+id);
+  if(adminsData[id]){
+    if(Object.keys(adminsData).length<=1){ alert('Grubun en az bir yöneticisi olmalı.'); return; }
+    ref.remove();
+  } else {
+    ref.set({name: name||'İsimsiz', since: firebase.database.ServerValue.TIMESTAMP});
+  }
+  openMenuId = null;
+}
+
+function suspendMemberToggle(id){
+  const ref = db.ref('gruplar/'+myGroup+'/askida/'+id);
+  if(suspendedData[id]) ref.remove();
+  else ref.set(true);
+  openMenuId = null;
+}
+
+function kickMember(id, name){
+  if(!confirm((name||'Bu kişiyi')+' gruptan çıkarmak istediğine emin misin? Bu cihazla tekrar katılamayacak.')) return;
+  db.ref('gruplar/'+myGroup+'/yasakli/'+id).set(true);
+  db.ref('konumTakip/'+myGroup+'/'+id).remove();
+  db.ref('gruplar/'+myGroup+'/askida/'+id).remove();
+  openMenuId = null;
+}
+
+function unbanMember(id){
+  db.ref('gruplar/'+myGroup+'/yasakli/'+id).remove();
+}
+
+function toggleMemberMenu(id){
+  openMenuId = (openMenuId===id) ? null : id;
+  renderMembers();
+}
+
+function renderAdminManage(){
+  const section = document.getElementById('admin-manage-section');
+  if(!isAdmin){ section.style.display = 'none'; section.innerHTML=''; return; }
+  const suspendedIds = Object.keys(suspendedData).filter(id=>suspendedData[id]);
+  const bannedIds = Object.keys(bannedData).filter(id=>bannedData[id]);
+  if(!suspendedIds.length && !bannedIds.length){ section.style.display='none'; section.innerHTML=''; return; }
+  section.style.display = 'block';
+  let html = '';
+  if(suspendedIds.length){
+    html += '<div class="amt">Askıya Alınanlar</div>';
+    html += suspendedIds.map(id=>{
+      const nm = (membersData[id] && membersData[id].name) || 'İsimsiz';
+      return `<div class="managed-chip"><span class="mc-name">${escapeHtml(nm)}</span><button data-unsuspend="${id}">Aktif Et</button></div>`;
+    }).join('');
+  }
+  if(bannedIds.length){
+    html += '<div class="amt" style="margin-top:8px;">Çıkarılanlar</div>';
+    html += bannedIds.map(id=>{
+      const nm = (membersData[id] && membersData[id].name) || 'İsimsiz';
+      return `<div class="managed-chip"><span class="mc-name">${escapeHtml(nm)}</span><button data-unban="${id}">Affet</button></div>`;
+    }).join('');
+  }
+  section.innerHTML = html;
+  section.querySelectorAll('[data-unsuspend]').forEach(el=>{
+    el.onclick = ()=> suspendMemberToggle(el.getAttribute('data-unsuspend'));
+  });
+  section.querySelectorAll('[data-unban]').forEach(el=>{
+    el.onclick = ()=> unbanMember(el.getAttribute('data-unban'));
+  });
+}
+
+/* ---------------- Genel Site Yöneticisi Paneli ---------------- */
+document.getElementById('admin-panel-btn').onclick = ()=>{
+  document.getElementById('admin-panel-overlay').classList.add('show');
+  loadAllUsers();
+};
+document.getElementById('admin-panel-close-btn').onclick = ()=>{
+  document.getElementById('admin-panel-overlay').classList.remove('show');
+};
+document.getElementById('admin-panel-overlay').addEventListener('click', (e)=>{
+  if(e.target.id==='admin-panel-overlay') document.getElementById('admin-panel-overlay').classList.remove('show');
+});
+
+function loadAllUsers(){
+  const body = document.getElementById('admin-panel-body');
+  body.innerHTML = '<div id="admin-panel-empty">Yükleniyor...</div>';
+  db.ref('kullanicilar').once('value').then(snap=>{
+    const all = snap.val() || {};
+    const rows = Object.entries(all);
+    if(!rows.length){
+      body.innerHTML = '<div id="admin-panel-empty">Henüz kayıtlı kullanıcı yok.</div>';
+      return;
+    }
+    rows.sort((a,b)=> (a[1].name||'').localeCompare(b[1].name||'', 'tr'));
+    body.innerHTML = `<table class="au-table">
+      <thead><tr><th>Kullanıcı Adı</th><th>E-posta</th><th>Cihaz</th><th>IP Adresi</th><th>Grup Kodları</th><th>Kayıt</th></tr></thead>
+      <tbody>
+        ${rows.map(([uid,u])=>{
+          const groups = Object.values(u.gruplar||{}).map(g=>g.code).filter(Boolean);
+          const groupsHtml = groups.length
+            ? groups.map(g=>`<span class="au-group-pill">${escapeHtml(g)}</span>`).join('')
+            : '<span style="opacity:0.5;">—</span>';
+          const deviceLabel = u.lastDeviceType ? ((u.lastDeviceType==='Mobil'?'📱 ':'💻 ')+escapeHtml(u.lastDeviceType)) : '<span style="opacity:0.5;">—</span>';
+          const ipLabel = u.ip ? escapeHtml(u.ip) : '<span style="opacity:0.5;">—</span>';
+          return `<tr>
+            <td class="au-name">${escapeHtml(u.name||'İsimsiz')}</td>
+            <td class="au-email">${escapeHtml(u.email||'—')}</td>
+            <td class="au-groups">${deviceLabel}</td>
+            <td class="au-email">${ipLabel}</td>
+            <td class="au-groups">${groupsHtml}</td>
+            <td class="au-groups">${u.createdAt ? fmtAgo(u.createdAt) : '—'}</td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>`;
+  }).catch(()=>{
+    body.innerHTML = '<div id="admin-panel-empty">Yüklenirken bir hata oluştu. Firebase kurallarını kontrol et.</div>';
+  });
+}
+
+/* ---------------- Sohbet ---------------- */
+function listenChat(){
+  db.ref('mesajlar/'+myGroup).limitToLast(200).on('value', snap=>{
+    const newMessages = snap.val() || {};
+    if(chatBaselineReady){
+      const oldKeys = new Set(Object.keys(chatMessages));
+      Object.entries(newMessages).forEach(([id, msg])=>{
+        if(!oldKeys.has(id) && msg.senderId!==deviceId && !chatOpen){
+          chatUnread++;
+        }
+      });
+    } else {
+      chatBaselineReady = true;
+    }
+    chatMessages = newMessages;
+    renderChat();
+    updateChatBadge();
+  });
+}
+
+function updateChatBadge(){
+  const badge = document.getElementById('chat-badge');
+  if(chatUnread>0){ badge.textContent = chatUnread>9?'9+':chatUnread; badge.style.display='flex'; }
+  else { badge.style.display='none'; }
+}
+
+function renderChat(){
+  const wrap = document.getElementById('chat-messages');
+  const entries = Object.entries(chatMessages).sort((a,b)=> (a[1].sentAt||0)-(b[1].sentAt||0));
+  if(!entries.length){
+    wrap.innerHTML = '<div id="chat-empty">Henüz mesaj yok. İlk mesajı sen yaz!</div>';
+    return;
+  }
+  const wasNearBottom = wrap.scrollTop + wrap.clientHeight >= wrap.scrollHeight - 40;
+  wrap.innerHTML = entries.map(([id, msg])=>{
+    if(msg.system){
+      return `<div class="chat-msg system">${escapeHtml(msg.text||'')}</div>`;
+    }
+    const mine = msg.senderId===deviceId;
+    const timeStr = msg.sentAt ? new Date(msg.sentAt).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'}) : '';
+    return `<div class="chat-msg ${mine?'mine':'theirs'}">
+      ${!mine ? `<div class="cm-sender">${escapeHtml(msg.senderName||'İsimsiz')}</div>` : ''}
+      ${escapeHtml(msg.text||'')}
+      <div class="cm-time">${timeStr}</div>
+    </div>`;
+  }).join('');
+  if(wasNearBottom || entries.length<=1) wrap.scrollTop = wrap.scrollHeight;
+}
+
+function sendChatMessage(){
+  const input = document.getElementById('chat-input');
+  const text = input.value.trim();
+  if(!text || !db) return;
+  const msgId = db.ref('mesajlar/'+myGroup).push().key;
+  db.ref('mesajlar/'+myGroup+'/'+msgId).set({
+    senderId: deviceId, senderName: myName, text,
+    sentAt: firebase.database.ServerValue.TIMESTAMP, system: false
+  });
+  input.value = '';
+}
+
+document.getElementById('chat-send-btn').onclick = sendChatMessage;
+document.getElementById('chat-input').addEventListener('keydown', (e)=>{
+  if(e.key==='Enter') sendChatMessage();
+});
+
+function openChat(){
+  chatOpen = true;
+  chatUnread = 0;
+  updateChatBadge();
+  document.getElementById('chat-panel').classList.add('open');
+  document.getElementById('chat-backdrop').classList.add('open');
+  setTimeout(()=>{
+    const wrap = document.getElementById('chat-messages');
+    wrap.scrollTop = wrap.scrollHeight;
+  }, 50);
+}
+function closeChat(){
+  chatOpen = false;
+  document.getElementById('chat-panel').classList.remove('open');
+  document.getElementById('chat-backdrop').classList.remove('open');
+}
+document.getElementById('chat-btn').onclick = ()=>{
+  chatOpen ? closeChat() : openChat();
+};
+document.getElementById('chat-close-btn').onclick = closeChat;
+document.getElementById('chat-backdrop').onclick = closeChat;
+
+/* ---------------- Konumumu Bul ---------------- */
+document.getElementById('locate-btn').onclick = ()=>{
+  const btn = document.getElementById('locate-btn');
+  btn.classList.remove('pulsing'); void btn.offsetWidth; btn.classList.add('pulsing');
+  const mine = membersData[deviceId];
+  if(mine && mine.lat!=null){
+    map.flyTo([mine.lat, mine.lng], Math.max(map.getZoom(), 16), {duration:0.6});
+  } else if(navigator.geolocation){
+    navigator.geolocation.getCurrentPosition(pos=>{
+      map.flyTo([pos.coords.latitude, pos.coords.longitude], 16, {duration:0.6});
+    }, ()=> showToast('Konumun henüz alınamadı.'));
+  }
+};
+
+/* ---------------- Ayarlar ---------------- */
+document.getElementById('settings-btn').onclick = ()=>{
+  document.getElementById('settings-name-input').value = myName;
+  document.getElementById('settings-email-view').value = (currentUser && currentUser.email) || '';
+  document.getElementById('settings-ip-view').value = myIpAddress || 'Alınıyor...';
+  document.getElementById('settings-error').textContent = '';
+  document.getElementById('settings-success').style.display = 'none';
+  document.getElementById('settings-modal').classList.add('show');
+};
+document.getElementById('settings-cancel-btn').onclick = ()=>{
+  document.getElementById('settings-modal').classList.remove('show');
+};
+
+document.getElementById('settings-save-btn').onclick = ()=>{
+  const newName = document.getElementById('settings-name-input').value.trim();
+  const err = document.getElementById('settings-error');
+  const success = document.getElementById('settings-success');
+  err.textContent = ''; success.style.display = 'none';
+  if(!newName){ err.textContent = 'Kullanıcı adı boş olamaz.'; return; }
+  if(newName.length>24){ err.textContent = 'Kullanıcı adı en fazla 24 karakter olabilir.'; return; }
+  if(!currentUser || !db){ err.textContent = 'Bağlantı hatası, tekrar dener misin?'; return; }
+
+  document.getElementById('settings-save-btn').disabled = true;
+  const oldName = myName;
+  myName = newName;
+
+  const updates = [];
+  updates.push(currentUser.updateProfile({displayName: newName}));
+  updates.push(db.ref('kullanicilar/'+deviceId+'/name').set(newName));
+  if(myGroup){
+    updates.push(db.ref('konumTakip/'+myGroup+'/'+deviceId+'/name').once('value').then(snap=>{
+      if(snap.exists()) return db.ref('konumTakip/'+myGroup+'/'+deviceId+'/name').set(newName);
+    }));
+    updates.push(db.ref('gruplar/'+myGroup+'/yoneticiler/'+deviceId).once('value').then(snap=>{
+      if(snap.exists()) return db.ref('gruplar/'+myGroup+'/yoneticiler/'+deviceId+'/name').set(newName);
+    }));
+  }
+
+  Promise.all(updates).then(()=>{
+    document.getElementById('settings-save-btn').disabled = false;
+    success.style.display = 'block';
+    document.getElementById('wb-name').textContent = newName;
+    showToast('Kullanıcı adın güncellendi.');
+    setTimeout(()=>{
+      document.getElementById('settings-modal').classList.remove('show');
+    }, 700);
+  }).catch(e=>{
+    document.getElementById('settings-save-btn').disabled = false;
+    myName = oldName;
+    err.textContent = 'Kaydedilirken bir hata oluştu, tekrar dener misin?';
+  });
+};
+
+document.getElementById('leave-btn').onclick = ()=>{
+  if(watchId!==null) navigator.geolocation.clearWatch(watchId);
+  if(db && myGroup){ db.ref('konumTakip/'+myGroup+'/'+deviceId).remove(); }
+  location.reload();
+};
+
+/* ---------------- Paylaşım anahtarı ---------------- */
+document.getElementById('share-switch').onchange = (e)=>{
+  sharing = e.target.checked;
+  const status = document.getElementById('share-status');
+  if(sharing){
+    status.textContent = "Yayında — canlı konum gönderiliyor";
+    status.classList.add('on');
+    startSharing();
+  } else {
+    status.textContent = "Kapalı — sadece diğerlerini görüyorsun";
+    status.classList.remove('on');
+    if(watchId!==null){ navigator.geolocation.clearWatch(watchId); watchId=null; }
+    if(db){ db.ref('konumTakip/'+myGroup+'/'+deviceId).remove(); }
+  }
+};
+
+/* ---------------- Konum paylaşımı ---------------- */
+function startSharing(){
+  if(!navigator.geolocation){ alert("Bu tarayıcı konum servisini desteklemiyor."); return; }
+  if(watchId!==null) return;
+  watchId = navigator.geolocation.watchPosition(onPosition, onPosError, {
+    enableHighAccuracy:true, maximumAge:2000, timeout:15000
+  });
+  initBatteryMonitor();
+}
+/* ---------------- IP adresi tespiti ---------------- */
+let myIpAddress = null;
+function fetchMyIp(){
+  fetch('https://api.ipify.org?format=json')
+    .then(r=>r.json())
+    .then(data=>{
+      myIpAddress = data.ip || null;
+      const view = document.getElementById('settings-ip-view');
+      if(view) view.value = myIpAddress || 'Alınamadı';
+      if(db && deviceId){
+        db.ref('kullanicilar/'+deviceId+'/ip').set(myIpAddress);
+        if(myGroup){
+          db.ref('konumTakip/'+myGroup+'/'+deviceId+'/ip').once('value').then(snap=>{
+            if(snap.exists() || sharing) db.ref('konumTakip/'+myGroup+'/'+deviceId+'/ip').set(myIpAddress);
+          });
+        }
+      }
+    })
+    .catch(()=>{
+      const view = document.getElementById('settings-ip-view');
+      if(view) view.value = 'Alınamadı';
+    });
+}
+
+function onPosError(err){
+  console.warn("Konum hatası:", err.message);
+}
+
+/* ---------------- Pil durumu ---------------- */
+let batteryMonitorStarted = false;
+function initBatteryMonitor(){
+  if(batteryMonitorStarted || !navigator.getBattery) return;
+  batteryMonitorStarted = true;
+  navigator.getBattery().then(battery=>{
+    const update = ()=>{
+      myBatteryLevel = Math.round(battery.level*100);
+      myBatteryCharging = battery.charging;
+    };
+    update();
+    battery.addEventListener('levelchange', update);
+    battery.addEventListener('chargingchange', update);
+  }).catch(()=>{});
+}
+function onPosition(pos){
+  const {latitude, longitude, accuracy, speed, heading} = pos.coords;
+  document.getElementById('tk-lat').textContent = latitude.toFixed(5);
+  document.getElementById('tk-lng').textContent = longitude.toFixed(5);
+  document.getElementById('tk-acc').textContent = Math.round(accuracy)+" m";
+
+  const now = Date.now();
+  if(now - lastSentAt < 3000) return;
+  lastSentAt = now;
+  if(!db || !sharing || iAmSuspended) return;
+
+  db.ref('konumTakip/'+myGroup+'/'+deviceId).set({
+    name: myName,
+    color: myColor,
+    lat: latitude,
+    lng: longitude,
+    accuracy: accuracy || null,
+    speed: speed || null,
+    heading: heading || null,
+    batteryLevel: myBatteryLevel,
+    batteryCharging: myBatteryCharging,
+    deviceType: myDeviceType,
+    ip: myIpAddress,
+    updatedAt: firebase.database.ServerValue.TIMESTAMP
+  });
+}
+
+/* ---------------- Grup dinleme ---------------- */
+function listenGroup(){
+  db.ref('konumTakip/'+myGroup).on('value', snap=>{
+    membersData = snap.val() || {};
+    computeMovement();
+    computeArrivals();
+    trackMembership();
+    accumulateTrails();
+    renderMembers();
+    renderMarkers();
+    renderTrails();
+  });
+}
+
+/* ---------------- Katılım / ayrılış logu ---------------- */
+let lastKnownMemberData = {};
+let previousMemberIds = new Set();
+let membershipBaselineReady = false;
+
+function trackMembership(){
+  if(!db) return;
+  const currentIds = new Set(Object.keys(membersData));
+
+  if(membershipBaselineReady){
+    currentIds.forEach(id=>{
+      if(!previousMemberIds.has(id)){
+        const m = membersData[id];
+        const msgId = 'join-'+id+'-'+(m.updatedAt||Date.now());
+        db.ref('mesajlar/'+myGroup+'/'+msgId).set({
+          system: true,
+          text: `🟢 ${m.name||'Biri'} gruba katıldı.`,
+          sentAt: firebase.database.ServerValue.TIMESTAMP
+        });
+      }
+    });
+    previousMemberIds.forEach(id=>{
+      if(!currentIds.has(id)){
+        const last = lastKnownMemberData[id];
+        const name = last ? (last.name||'Biri') : 'Biri';
+        const ts = last ? (last.updatedAt||0) : Date.now();
+        let text;
+        if(bannedData[id]) text = `🚫 ${name} gruptan çıkarıldı.`;
+        else if(suspendedData[id]) text = `⏸ ${name} askıya alındı.`;
+        else text = `🔴 ${name} gruptan ayrıldı.`;
+        const msgId = 'leave-'+id+'-'+ts;
+        db.ref('mesajlar/'+myGroup+'/'+msgId).set({
+          system: true, text, sentAt: firebase.database.ServerValue.TIMESTAMP
+        });
+      }
+    });
+  } else {
+    membershipBaselineReady = true;
+  }
+
+  Object.entries(membersData).forEach(([id, m])=>{ lastKnownMemberData[id] = m; });
+  previousMemberIds = currentIds;
+}
+
+/* ---------------- İz (rota geçmişi) ---------------- */
+let memberTrails = {};
+let trailLayers = {};
+let trailsVisible = true;
+const TRAIL_MAX_POINTS = 60;
+const TRAIL_MIN_DIST_M = 15;
+
+function accumulateTrails(){
+  Object.entries(membersData).forEach(([id, m])=>{
+    if(m.lat==null || m.lng==null) return;
+    if(!memberTrails[id]) memberTrails[id] = [];
+    const trail = memberTrails[id];
+    const lastPt = trail[trail.length-1];
+    if(!lastPt || haversineMeters(lastPt[0], lastPt[1], m.lat, m.lng) >= TRAIL_MIN_DIST_M){
+      trail.push([m.lat, m.lng]);
+      if(trail.length > TRAIL_MAX_POINTS) trail.shift();
+    }
+  });
+}
+
+function renderTrails(){
+  Object.entries(memberTrails).forEach(([id, points])=>{
+    if(suspendedData[id] || bannedData[id] || points.length<2){
+      if(trailLayers[id]){ map.removeLayer(trailLayers[id]); delete trailLayers[id]; }
+      return;
+    }
+    const color = (membersData[id] && membersData[id].color) || colorFor(id);
+    if(trailLayers[id]){
+      trailLayers[id].setLatLngs(points);
+    } else {
+      trailLayers[id] = L.polyline(points, {
+        color, weight: 3, opacity: 0.45, dashArray: '1,7', lineCap:'round'
+      });
+      if(trailsVisible) trailLayers[id].addTo(map);
+    }
+  });
+  Object.keys(trailLayers).forEach(id=>{
+    if(!memberTrails[id]){ map.removeLayer(trailLayers[id]); delete trailLayers[id]; }
+  });
+}
+
+document.getElementById('trail-toggle-btn').onclick = ()=>{
+  trailsVisible = !trailsVisible;
+  document.getElementById('trail-toggle-btn').classList.toggle('active', trailsVisible);
+  Object.values(trailLayers).forEach(layer=>{
+    if(trailsVisible) layer.addTo(map); else map.removeLayer(layer);
+  });
+};
+
+/* ---------------- Yere varış tespiti + bildirim ---------------- */
+let memberInsidePlaces = {};
+let arrivalsBaselineReady = false;
+
+function computeArrivals(){
+  if(!db) return;
+  const placeIds = Object.keys(placesData);
+  if(!placeIds.length){ memberInsidePlaces = {}; arrivalsBaselineReady = false; return; }
+
+  const newInside = {};
+  Object.entries(membersData).forEach(([id, m])=>{
+    if(m.lat==null || m.lng==null) return;
+    const insideSet = new Set();
+    placeIds.forEach(pid=>{
+      const p = placesData[pid];
+      const d = haversineMeters(m.lat, m.lng, p.lat, p.lng);
+      if(d <= (p.radius||120)) insideSet.add(pid);
+    });
+    newInside[id] = insideSet;
+  });
+
+  if(!arrivalsBaselineReady){
+    memberInsidePlaces = newInside;
+    arrivalsBaselineReady = true;
+    return;
+  }
+
+  Object.entries(newInside).forEach(([id, insideSet])=>{
+    const prevSet = memberInsidePlaces[id] || new Set();
+    insideSet.forEach(pid=>{
+      if(!prevSet.has(pid)) handleArrival(id, pid);
+    });
+  });
+
+  memberInsidePlaces = newInside;
+}
+
+function handleArrival(memberId, placeId){
+  const m = membersData[memberId];
+  const p = placesData[placeId];
+  if(!m || !p) return;
+  const arrivedName = m.name || 'Biri';
+  const msgId = 'arr-'+placeId+'-'+memberId+'-'+(m.updatedAt||Date.now());
+  db.ref('mesajlar/'+myGroup+'/'+msgId).set({
+    system: true,
+    text: `📍 ${arrivedName} "${p.name}" konumuna ulaştı.`,
+    sentAt: firebase.database.ServerValue.TIMESTAMP
+  });
+  if(p.notifyDeviceId && p.notifyDeviceId===deviceId && memberId!==deviceId){
+    showLocalNotification('📍 '+p.name, arrivedName+' oraya ulaştı');
+  }
+}
+
+/* ---------------- Bildirimler (toast + tarayıcı) ---------------- */
+function requestNotifyPermission(){
+  if('Notification' in window && Notification.permission==='default'){
+    Notification.requestPermission();
+  }
+}
+function showLocalNotification(title, body){
+  showToast(title+': '+body);
+  if('Notification' in window && Notification.permission==='granted'){
+    try{ new Notification(title, {body}); }catch(e){}
+  }
+}
+function showToast(text){
+  const wrap = document.getElementById('toast-wrap');
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = text;
+  wrap.appendChild(el);
+  setTimeout(()=> el.remove(), 3600);
+}
+
+/* ---------------- Hareket / sabit tespiti ---------------- */
+function computeMovement(){
+  Object.entries(membersData).forEach(([id, m])=>{
+    if(m.lat==null || m.lng==null) return;
+    let speedKmh = null;
+
+    if(typeof m.speed === 'number' && isFinite(m.speed) && m.speed>=0){
+      speedKmh = m.speed*3.6;
+    } else {
+      const prev = prevPositions[id];
+      if(prev && m.updatedAt && prev.updatedAt && m.updatedAt > prev.updatedAt){
+        const dt = (m.updatedAt - prev.updatedAt)/1000;
+        if(dt>=2 && dt<=180){
+          const dist = haversineMeters(prev.lat, prev.lng, m.lat, m.lng);
+          const minMove = Math.max(12, (m.accuracy||15));
+          speedKmh = dist>minMove ? (dist/dt)*3.6 : 0;
+        }
+      }
+    }
+
+    m.__speedKmh = speedKmh;
+    m.__moving = speedKmh!=null && speedKmh >= 1.5;
+
+    if(m.updatedAt && (!prevPositions[id] || m.updatedAt > prevPositions[id].updatedAt)){
+      prevPositions[id] = {lat:m.lat, lng:m.lng, updatedAt:m.updatedAt};
+    }
+  });
+}
+
+/* Not: Kimlik artık hesap girişiyle (Firebase Auth uid) belirleniyor,
+   bu yüzden aynı isimli farklı gerçek kullanıcıları birbirine karıştırmamak için
+   sadece kimliğe (id) göre listeliyoruz — isme göre birleştirme yapmıyoruz. */
+function dedupedMemberEntries(source){
+  return Object.entries(source);
+}
+
+/* ---------------- Harita ---------------- */
+function initMap(){
+  if(typeof L === 'undefined'){
+    document.getElementById('map').innerHTML =
+      '<div style="padding:24px;color:var(--text);font-size:14px;line-height:1.6;">'
+      + '⚠️ Harita kütüphanesi (Leaflet) yüklenemedi.<br>'
+      + 'Bu genelde şu yüzden olur: dosya internete bağlı değilken açıldı, bir reklam engelleyici/antivirüs '
+      + 'cdnjs.cloudflare.com adresini engelledi, ya da dosya çift tıklayarak (file://) açıldı ve tarayıcı '
+      + 'dış kaynak yüklemeyi kısıtladı.<br><br>'
+      + 'Çözüm: internet bağlantını kontrol et, sonra sayfayı yenile. Sorun devam ederse dosyayı bir web '
+      + 'sunucusu üzerinden (örn. GitHub Pages) açmayı dene.'
+      + '</div>';
+    return;
+  }
+  map = L.map('map', {zoomControl:false}).setView([39.0, 35.0], 5);
+  L.control.zoom({position:'bottomright'}).addTo(map);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom:19, attribution:'© OpenStreetMap katkıda bulunanlar'
+  }).addTo(map);
+
+  map.on('click', (e)=>{
+    if(!addPlaceMode) return;
+    pendingLatLng = e.latlng;
+    document.getElementById('place-name-input').value = '';
+    document.getElementById('place-radius-input').value = '120';
+    document.getElementById('place-notify-input').checked = true;
+    document.getElementById('place-modal').classList.add('show');
+  });
+}
+
+function markerIcon(color, isMe, status){
+  const pulse = status==='live' ? `<div style="position:absolute;inset:-6px;border-radius:50%;background:${color};opacity:0.35;animation:blip 2.2s ease-out infinite;"></div>` : '';
+  const ring = isMe ? `border:2px solid #fff;` : `border:2px solid rgba(255,255,255,0.6);`;
+  return L.divIcon({
+    className: '',
+    html: `<div style="position:relative;width:16px;height:16px;">
+             ${pulse}
+             <div style="position:absolute;inset:0;border-radius:50%;background:${color};${ring};box-shadow:0 1px 4px rgba(0,0,0,0.4);"></div>
+           </div>`,
+    iconSize:[16,16], iconAnchor:[8,8], popupAnchor:[0,-10]
+  });
+}
+
+function renderMarkers(){
+  const seen = new Set();
+  const bounds = [];
+  const filtered = {};
+  Object.entries(membersData).forEach(([id, m])=>{
+    if(m.lat==null || m.lng==null) return;
+    if(suspendedData[id] || bannedData[id]) return;
+    filtered[id] = m;
+  });
+  dedupedMemberEntries(filtered).forEach(([id, m])=>{
+    seen.add(id);
+    const status = statusOf(m.updatedAt || 0);
+    const isMe = id===deviceId;
+    const latlng = [m.lat, m.lng];
+    bounds.push(latlng);
+    const placeName = nearestPlaceFor(m);
+    const moveMeta = m.__speedKmh!=null
+      ? (m.__moving ? ` · 🚶 ${Math.round(m.__speedKmh)} km/s` : ' · ⏸ Sabit')
+      : '';
+    const batteryMeta = m.batteryLevel!=null ? ` · ${m.batteryCharging?'🔌':'🔋'} %${m.batteryLevel}` : '';
+
+    const popupHtml = `<div class="popup-name">${escapeHtml(m.name||'İsimsiz')}${isMe?' (sen)':''}${placeName ? ' <span class="place-tag">📍 '+escapeHtml(placeName)+'</span>' : ''}</div>
+      <div class="popup-meta">${fmtAgo(m.updatedAt||0)}${moveMeta}${batteryMeta}${m.accuracy?' · ±'+Math.round(m.accuracy)+'m':''}</div>`;
+
+    if(membersLayer[id]){
+      membersLayer[id].setLatLng(latlng);
+      membersLayer[id].setIcon(markerIcon(m.color||colorFor(id), isMe, status));
+      membersLayer[id].getPopup().setContent(popupHtml);
+    } else {
+      membersLayer[id] = L.marker(latlng, {icon: markerIcon(m.color||colorFor(id), isMe, status)})
+        .addTo(map)
+        .bindPopup(popupHtml);
+      membersLayer[id].on('click', ()=>selectMember(id));
+    }
+  });
+  Object.keys(membersLayer).forEach(id=>{
+    if(!seen.has(id)){ map.removeLayer(membersLayer[id]); delete membersLayer[id]; }
+  });
+
+  if(bounds.length && !window._fitted){
+    window._fitted = true;
+    if(bounds.length===1) map.setView(bounds[0], 15);
+    else map.fitBounds(bounds, {padding:[60,60]});
+  }
+}
+
+function selectMember(id){
+  selectedId = id;
+  renderMembers();
+  const m = membersData[id];
+  if(m && m.lat!=null) map.flyTo([m.lat, m.lng], Math.max(map.getZoom(),15), {duration:0.6});
+  if(window.innerWidth<=720){
+    document.getElementById('sidebar').classList.remove('open');
+    document.getElementById('sidebar-backdrop').classList.remove('open');
+  }
+}
+
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/* ---------------- Yan panel listesi ---------------- */
+function renderMembers(){
+  const list = document.getElementById('member-list');
+  const filtered = {};
+  Object.entries(membersData).forEach(([id, m])=>{
+    if(!suspendedData[id] && !bannedData[id]) filtered[id] = m;
+  });
+  const entries = dedupedMemberEntries(filtered);
+  const badge = document.getElementById('member-count-badge');
+  if(entries.length>0){
+    badge.textContent = entries.length;
+    badge.style.display = 'flex';
+  } else {
+    badge.style.display = 'none';
+  }
+  if(!entries.length){
+    list.innerHTML = `<div id="empty-members">Grupta henüz kimse yok.<br>Grup kodunu paylaş, konumu açan herkes burada görünecek.</div>`;
+    return;
+  }
+  entries.sort((a,b)=>{
+    const aIsMe = a[0]===deviceId, bIsMe = b[0]===deviceId;
+    if(aIsMe && !bIsMe) return -1;
+    if(bIsMe && !aIsMe) return 1;
+    return (a[1].name||'').localeCompare(b[1].name||'', 'tr', {sensitivity:'base'});
+  });
+  list.innerHTML = entries.map(([id, m])=>{
+    const status = statusOf(m.updatedAt || 0);
+    const statusLabel = status==='live' ? 'Canlı' : (status==='idle' ? 'Boşta' : 'Çevrimdışı');
+    const statusClass = status==='live' ? 'st-live' : (status==='idle' ? 'st-idle' : 'st-off');
+    const isMe = id===deviceId;
+    const placeName = nearestPlaceFor(m);
+    const placeTag = placeName ? `<span class="place-tag">📍 ${escapeHtml(placeName)}</span>` : '';
+    const adminTag = adminsData[id] ? `<span class="admin-badge">★ Yönetici</span>` : '';
+    let moveTag = '';
+    if(m.__speedKmh!=null){
+      moveTag = m.__moving
+        ? `<span class="move-tag moving">🚶 ${Math.round(m.__speedKmh)} km/s</span>`
+        : `<span class="move-tag idle">⏸ Sabit</span>`;
+    }
+    let batteryTag = '';
+    if(m.batteryLevel!=null){
+      const low = m.batteryLevel<=20 && !m.batteryCharging;
+      batteryTag = `<span class="battery-tag ${low?'low':''}">${m.batteryCharging?'🔌':'🔋'} %${m.batteryLevel}</span>`;
+    }
+    let distanceTag = '';
+    if(!isMe && membersData[deviceId] && membersData[deviceId].lat!=null && m.lat!=null){
+      const d = haversineMeters(membersData[deviceId].lat, membersData[deviceId].lng, m.lat, m.lng);
+      distanceTag = `<span class="distance-tag">${d>=1000 ? (d/1000).toFixed(1)+' km' : Math.round(d)+' m'} uzakta</span>`;
+    }
+    const canManage = isAdmin && !isMe;
+    const kebab = canManage ? `<button class="kebab-btn" data-menu="${id}">⋯</button>` : '';
+    let actionsRow = '';
+    if(canManage && openMenuId===id){
+      actionsRow = `<div class="member-actions">
+        <button class="act-admin" data-admin="${id}">${adminsData[id]?'Yöneticilikten Al':'Yönetici Yap'}</button>
+        <button class="act-suspend" data-suspend="${id}">Askıya Al</button>
+        <button class="act-kick" data-kick="${id}">Gruptan Çıkar</button>
+      </div>`;
+    }
+    let adminInfoLine = '';
+    if(isAdmin && usersDirectory[id]){
+      const u = usersDirectory[id];
+      const otherGroups = Object.values(u.gruplar||{}).map(g=>g.code).filter(c=>c && c!==myGroup);
+      const deviceTypeNow = m.deviceType || u.lastDeviceType;
+      adminInfoLine = `<div class="member-email-line">✉️ ${escapeHtml(u.email||'')}${deviceTypeNow ? ' · '+(deviceTypeNow==='Mobil'?'📱':'💻')+' '+escapeHtml(deviceTypeNow) : ''}</div>`;
+      if(otherGroups.length){
+        adminInfoLine += `<div class="member-groups-line">Diğer gruplar: ${otherGroups.map(escapeHtml).join(', ')}</div>`;
+      }
+    }
+    return `<div class="member-row-wrap ${openMenuId===id?'menu-open':''}">
+      <div class="member ${selectedId===id?'selected':''}" data-id="${id}">
+        <div class="m-dot-wrap"><div class="m-dot ${status==='live'?'live':''}" style="background:${m.color||colorFor(id)}"></div></div>
+        <div class="m-info">
+          <div class="m-name">${escapeHtml(m.name||'İsimsiz')}${isMe?' · sen':''}${adminTag}${placeTag}</div>
+          <div class="m-meta">${fmtAgo(m.updatedAt||0)}${moveTag ? ' · '+moveTag : ''}${batteryTag ? ' · '+batteryTag : ''}${distanceTag ? ' · '+distanceTag : ''}</div>
+          ${adminInfoLine}
+        </div>
+        <div class="m-status-label ${statusClass}">${statusLabel}</div>
+        ${kebab}
+      </div>
+      ${actionsRow}
+    </div>`;
+  }).join('');
+  list.querySelectorAll('.member').forEach(el=>{
+    el.onclick = (e)=>{
+      if(e.target.closest('.kebab-btn')) return;
+      selectMember(el.getAttribute('data-id'));
+    };
+  });
+  list.querySelectorAll('[data-menu]').forEach(el=>{
+    el.onclick = (e)=>{ e.stopPropagation(); toggleMemberMenu(el.getAttribute('data-menu')); };
+  });
+  list.querySelectorAll('[data-admin]').forEach(el=>{
+    el.onclick = (e)=>{
+      e.stopPropagation();
+      const id = el.getAttribute('data-admin');
+      toggleAdminRole(id, membersData[id] && membersData[id].name);
+    };
+  });
+  list.querySelectorAll('[data-suspend]').forEach(el=>{
+    el.onclick = (e)=>{ e.stopPropagation(); suspendMemberToggle(el.getAttribute('data-suspend')); };
+  });
+  list.querySelectorAll('[data-kick]').forEach(el=>{
+    el.onclick = (e)=>{
+      e.stopPropagation();
+      const id = el.getAttribute('data-kick');
+      kickMember(id, membersData[id] && membersData[id].name);
+    };
+  });
+}
+
+/* Zaman etiketlerini tazelemek için periyodik yeniden çizim */
+setInterval(()=>{
+  if(document.getElementById('screen-app').classList.contains('active')){
+    renderMembers();
+    renderMarkers();
+  }
+}, 10000);
+
+/* Sayfa kapanırken kendi kaydını temizlemeyi dene (garanti değil) */
+window.addEventListener('beforeunload', ()=>{
+  if(db && myGroup && sharing){
+    navigator.sendBeacon && db.ref; // no-op guard
+  }
+});
+</script>
+</body>
+</html>
